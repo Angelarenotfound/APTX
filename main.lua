@@ -12,7 +12,7 @@ local TextService = game:GetService("TextService")
 
 local Icons = (function()
     local ok, mod = pcall(function()
-        return loadstring(game:HttpGet("https://cdn.xerion.cloud/files/APTX/modules/icons.lua"))()
+        return loadstring(game:HttpGet("https://raw.githubusercontent.com/Angelarenotfound/APTX/refs/heads/main/modules/icons.lua"))()
     end)
     return (ok and type(mod) == "table") and mod or {}
 end)()
@@ -20,7 +20,7 @@ end)()
 local ConfigMod = nil
 do
     local ok, mod = pcall(function()
-        return loadstring(game:HttpGet("https://cdn.xerion.cloud/files/APTX/modules/config.lua"))()
+        return loadstring(game:HttpGet("https://raw.githubusercontent.com/Angelarenotfound/APTX/refs/heads/main/modules/config.lua"))()
     end)
     if ok and type(mod) == "table" and type(mod.Init) == "function" then
         ConfigMod = mod
