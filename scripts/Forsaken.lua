@@ -1,7 +1,6 @@
 local Config = nil
 local APTX = nil
 local StaminaModule = nil
-
 local staminaEnabled = false
 local staminaInputs = {}
 local checkConnection = nil
