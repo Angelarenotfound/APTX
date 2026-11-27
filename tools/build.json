@@ -1,0 +1,5 @@
+{
+  "source_dir": "lib",
+  "entry": "app",
+  "output": "main.lua"
+}

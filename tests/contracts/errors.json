@@ -1,0 +1,62 @@
+[
+  {
+    "context": "Section:Missing",
+    "message": "[source]: attempt to index a nil value (global 'Instance')",
+    "name": "Section",
+    "result_type": "table"
+  },
+  {
+    "context": "SubSection:Child",
+    "message": "[source]: Parent section not found: Missing",
+    "name": "SubSection",
+    "result_type": "table"
+  },
+  {
+    "context": "Button:Button",
+    "message": "[source]: Section not found: Missing",
+    "name": "Button",
+    "result_type": "table"
+  },
+  {
+    "context": "Toggle:Toggle",
+    "message": "[source]: Section not found: Missing",
+    "name": "Toggle",
+    "result_type": "table"
+  },
+  {
+    "context": "Slider:Slider",
+    "message": "[source]: Section not found: Missing",
+    "name": "Slider",
+    "result_type": "table"
+  },
+  {
+    "context": "Menu:Menu",
+    "message": "[source]: Section not found: Missing",
+    "name": "Menu",
+    "result_type": "table"
+  },
+  {
+    "context": "Input:Input",
+    "message": "[source]: Section not found: Missing",
+    "name": "Input",
+    "result_type": "table"
+  },
+  {
+    "context": "Label:Label",
+    "message": "[source]: Section not found: Missing",
+    "name": "Label",
+    "result_type": "table"
+  },
+  {
+    "context": "Collapsible:Group",
+    "message": "[source]: Section not found: Missing",
+    "name": "Collapsible",
+    "result_type": "table"
+  },
+  {
+    "context": "Notify",
+    "message": "[source]: params must be table",
+    "name": "Notify",
+    "result_type": "nil"
+  }
+]
