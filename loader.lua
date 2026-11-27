@@ -4,13 +4,18 @@ local UserInputService = game:GetService("UserInputService")
 local LocalPlayer      = Players.LocalPlayer
 local PlayerGui        = LocalPlayer:WaitForChild("PlayerGui")
 
-local BRAND = "APTX"
+local BRAND    = "APTX"
+local BASE_URL = "https://raw.githubusercontent.com/Angelarenotfound/APTX/refs/heads/main"
+
+local function GetScriptURL(ep)
+    return BASE_URL:gsub("/+$", "") .. "/" .. ep:gsub("^/+", "")
+end
 
 local Games = {
-    { Name = "Forsaken",          UniverseId = 6331902150, Script = "https://cdn.xerion.cloud/files/APTX/scripts/Forsaken.lua", Description = "Backstab Assist, STAMINA MODIFIER, Killers aimbot",                 Version = "1.0.0", Enabled = true },
-    { Name = "Basically FNF",     UniverseId = 2443177453, Script = "https://cdn.xerion.cloud/files/APTX/scripts/B-FNF.lua",    Description = "Auto Play, Anti AFK, 100% Accuracy",                            Version = "1.0.1", Enabled = true },
-    { Name = "Outcome Memories",  UniverseId = 5039839070, Script = "https://cdn.xerion.cloud/files/APTX/scripts/OM.lua",       Description = "Speed Modifier, Fly, Aim Assist, Survivors & Killers advantages", Version = "1.8.5", Enabled = true },
-    { Name = "Friday Night Funky",UniverseId = 2404080894, Script = "https://cdn.xerion.cloud/files/APTX/scripts/FNF.lua",      Description = "Auto Play, Anti AFK, 100% Accuracy",                            Version = "1.0.3", Enabled = true },
+    { Name = "Forsaken",          UniverseId = 6331902150, Endpoint = "scripts/Forsaken.lua", Description = "Backstab Assist, STAMINA MODIFIER, Killers aimbot",                 Version = "1.0.0", Enabled = true },
+    { Name = "Basically FNF",     UniverseId = 2443177453, Endpoint = "scripts/B-FNF.lua",    Description = "Auto Play, Anti AFK, 100% Accuracy",                            Version = "1.0.1", Enabled = true },
+    { Name = "Outcome Memories",  UniverseId = 5039839070, Endpoint = "scripts/OM.lua",       Description = "Speed Modifier, Fly, Aim Assist, Survivors & Killers advantages", Version = "1.8.5", Enabled = true },
+    { Name = "Friday Night Funky",UniverseId = 2404080894, Endpoint = "scripts/FNF.lua",      Description = "Auto Play, Anti AFK, 100% Accuracy",                            Version = "1.0.3", Enabled = true },
 }
 local function GetGameIcon(uid, size)
     size = size or 256
@@ -224,7 +229,7 @@ end
 
 local INTRO = New("ScreenGui", { Name = "APTX_Intro", IgnoreGuiInset = true, ResetOnSpawn = false,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 1000, Enabled = false, Parent = PlayerGui })
-local IntroOverlay = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0), BorderSizePixel = 0, Parent = INTRO })
+local IntroOverlay = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(0, 0, 0), BorderSizePixel = 0, Parent = IntroOverlay })
 Grad(IntroOverlay, Color3.fromRGB(11, 11, 13), Color3.fromRGB(0, 0, 0), 90)
 
 local IntroGrid = New("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Parent = IntroOverlay })
@@ -423,7 +428,7 @@ Load.MouseButton1Click:Connect(function()
     loadState("⟳   Loading...", T.t3, T.main_bot, false)
     task.spawn(function()
         local ok = pcall(function()
-            local src = game:HttpGet(g.Script)
+            local src = game:HttpGet(GetScriptURL(g.Endpoint))
             if not src or #src == 0 then error("Empty response") end
             local fn = loadstring(src) if not fn then error("Compile failed") end
             fn()
