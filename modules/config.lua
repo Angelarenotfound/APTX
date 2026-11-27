@@ -42,9 +42,24 @@ local function write()
     else warn("[Config] write failed:", err) end
 end
 
+-- Auto-save debounced: _data se actualiza al instante (las lecturas
+-- ven el valor nuevo inmediatamente), pero el flush a disco se
+-- coalesce a UNA escritura por frame en ráfagas de set() — antes
+-- cada set() codificaba y escribía el archivo completo (un reset
+-- de la UI podía disparar ~40 escrituras seguidas).
+local _writePending = false
+
 local function mark()
     _dirty = true
-    if _autoSave then write() end
+    if not _autoSave then return end
+    if _writePending then return end
+    _writePending = true
+    task.defer(function()
+        _writePending = false
+        if _dirty then
+            write()
+        end
+    end)
 end
 
 function M.Init(opts)

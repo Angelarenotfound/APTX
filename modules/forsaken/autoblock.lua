@@ -1,1508 +1,1418 @@
-local AutoBlock = {}
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
-local RunService = game:GetService("RunService")
-local Players = game:GetService("Players")
-local Debris = game:GetService("Debris")
-local StarterGui = game:GetService("StarterGui")
-local TestService = game:GetService("TestService")
+local SCRIPT_VERSION = 43
 
--- Configuración de depuración
-local DEBUG = true
-local function DebugLog(...)
-    if DEBUG then
-        print("[AutoBlock Debug]", ...)
-    end
+if shared then
+	if shared.__APTXAutoBlock and type(shared.__APTXAutoBlockCleanup) == "function" then
+		pcall(shared.__APTXAutoBlockCleanup)
+	end
+	shared.__APTXAutoBlock = nil
+	shared.__APTXAutoBlockVersion = nil
+	shared.__APTXAutoBlockCleanup = nil
 end
 
-local State = {
-autoBlockOn = false, autoBlockAudioOn = false, doubleblocktech = false,
-blockdelay = 0, looseFacing = true, detectionRange = 18,
-messageWhenAutoBlockOn = false, messageWhenAutoBlock = "", autoblocktype = "Block",
-antiFlickOn = false, antiFlickParts = 4, antiFlickBaseOffset = 2.7,
-antiFlickOffsetStep = 0, antiFlickDelay = 0, autoAdjustDBTFBPS = false,
-blockPartsSizeMultiplier = 1, predictionStrength = 1, predictionTurnStrength = 1,
-stagger = 0.02, predictiveBlockOn = false, edgeKillerDelay = 3,
-autoPunchOn = false, messageWhenAutoPunchOn = false, messageWhenAutoPunch = "",
-flingPunchOn = false, flingPower = 10000, hiddenfling = false,
-aimPunch = false, predictionValue = 4, customBlockEnabled = false,
-customBlockAnimId = "", customblockdelay = 2, customPunchEnabled = false,
-customPunchAnimId = "", custompunchdelay = 2.7, customChargeEnabled = false,
-customChargeAnimId = "", hitboxDraggingTech = false, Dspeed = 5.6, Ddelay = 0,
-facingCheckEnabled = false, customFacingDot = -0.3, facingVisualOn = false,
-killerCirclesVisible = false, espEnabled = true, controlChargeEnabled = false
-}
-AutoBlock.State = State
+if shared then
+	if shared.__AutoBlockVersion == SCRIPT_VERSION and shared.__AutoBlock then
+		return shared.__AutoBlock
+	end
+	if type(shared.__AutoBlockCleanup) == "function" then
+		pcall(shared.__AutoBlockCleanup)
+	end
+end
 
-local autoBlockTriggerSounds = {
-["102228729296384"] = true, ["140242176732868"] = true, ["112809109188560"] = true,
-["136323728355613"] = true, ["115026634746636"] = true, ["84116622032112"] = true,
-["108907358619313"] = true, ["127793641088496"] = true, ["86174610237192"] = true,
-["95079963655241"] = true, ["101199185291628"] = true, ["119942598489800"] = true,
-["84307400688050"] = true, ["113037804008732"] = true, ["105200830849301"] = true,
-["75330693422988"] = true, ["82221759983649"] = true, ["81702359653578"] = true,
-["108610718831698"] = true, ["112395455254818"] = true, ["109431876587852"] = true,
-["109348678063422"] = true, ["85853080745515"] = true, ["12222216"] = true,
-["105840448036441"] = true, ["114742322778642"] = true, ["119583605486352"] = true,
-["79980897195554"] = true, ["71805956520207"] = true, ["79391273191671"] = true,
-["89004992452376"] = true, ["101553872555606"] = true, ["101698569375359"] = true,
-["106300477136129"] = true, ["116581754553533"] = true, ["117231507259853"] = true,
-["119089145505438"] = true, ["121954639447247"] = true, ["125213046326879"] = true,
-["131406927389838"] = true, ["71834552297085"] = true, ["805165833096"] = true,
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local localPlayer = Players.LocalPlayer
+while not localPlayer do
+	task.wait()
+	localPlayer = Players.LocalPlayer
+end
+
+local AutoBlock = {}
+
+local function getGameModule()
+	local env = (type(getgenv) == "function" and getgenv()) or nil
+	local g = env and env.APTXGame
+	if not g and type(shared) == "table" then
+		g = shared.__APTXGame
+	end
+	if not g and type(_G) == "table" then
+		g = _G.APTXGame
+	end
+	if type(g) == "table" and type(g.OnRoundReady) == "table" and type(g.OnEnd) == "table" then
+		return g
+	end
+	return nil
+end
+
+local Game = getGameModule()
+
+local REQUIRED_CHARACTER_NAME = "Guest1337"
+local REQUIRED_BLOCK_BUTTON_NAME = "Block"
+local BLOCK_PATH = "PlayerGui.MainUI.AbilityContainer.Block"
+local BLOCK_RETRY_INTERVAL = 0.1
+local GUEST_POLL_INTERVAL = 0.25
+
+local rawAnimationIds = {
+	"18885909645",
+	"70371667919898",
+	"70785407091644",
+	"77375846492436",
+	"81299297965542",
+	"82113744478546",
+	"83829782357897",
+	"84549159308650",
+	"88451353906104",
+	"90620531468240",
+	"91509234639766",
+	"92231737384093",
+	"92567970681901",
+	"94895464960972",
+	"97167027849946",
+	"98456918873918",
+	"99135633258223",
+	"99824350842479",
+	"105458270463374",
+	"106538427162796",
+	"106860049270347",
+	"108196996477620",
+	"109230267448394",
+	"109667959938617",
+	"112366541922769",
+	"114126519127454",
+	"114266653674439",
+	"116050994905421",
+	"118298475669935",
+	"120950360130737",
+	"121293883585738",
+	"121858217776572",
+	"122709416391891",
+	"123172382755876",
+	"124705663396411",
+	"125403313786645",
+	"126171487400618",
+	"126681776859538",
+	"126830014841198",
+	"126896426760253",
+	"127245564598429",
+	"129976080405072",
+	"130845741894386",
+	"130958529065375",
+	"139835501033932",
 }
 
-local autoBlockTriggerAnims = {
-"126830014841198", "126355327951215", "121086746534252", "18885909645", "98456918873918",
-"105458270463374", "83829782357897", "125403313786645", "118298475669935", "82113744478546",
-"70371667919898", "99135633258223", "97167027849946", "109230267448394", "139835501033932",
-"126896426760253", "109667959938617", "126681776859538", "129976080405072", "121293883585738",
-"81639435858902", "137314737492715", "92173139187970", "122709416391", "879895330952"
+local animationIdSet = {}
+for _, rawId in ipairs(rawAnimationIds) do
+	local id = tostring(rawId):match("%d+")
+	if id then
+		animationIdSet[id] = true
+	end
+end
+
+local config = {
+	distance = 20,
+	verboseLogging = false,
+	blockEvents = true,
+	verifyBlockAfterFire = true,
+	lookAtKiller = true,
+	lookAtDuration = 0.3,
+	animationIds = animationIdSet
 }
 
-local killerDelayMap = {
-["c00lkidd"] = 0, ["jason"] = 0.013, ["slasher"] = 0.01,
-["1x1x1x1"] = 0.15, ["johndoe"] = 0.33, ["noli"] = 0.15,
+local enabled = true
+local scriptActive = true
+
+local cachedBlockButton = nil
+local cachedCooldownInst = nil
+local cachedBlockSignal = nil
+local blockReady = true
+local blockCacheConns = {}
+local cooldownConns = {}
+
+local blockRetryToken = 0
+
+local guestActive = false
+local guestPollToken = 0
+local guestCharacterCached = nil
+
+local ownModelCache = nil
+local ownRootCache = nil
+
+local animatorConns = {}
+local animatorDestroyConns = {}
+local animatorWatcherConn = nil
+
+local lookState = {
+	token = 0,
+	conn = nil,
+	targetCharacter = nil,
+	humanoid = nil,
+	previousAutoRotate = nil,
 }
 
-local killerNames = {"c00lkidd", "Jason", "JohnDoe", "1x1x1x1", "Noli", "Slasher", "Sixer"}
-local blockAnimIds = {
-"72722244508749", "96959123077498", "95802026624883"
-}
-local punchAnimIds = {
-"87259391926321", "140703210927645", "136007065400978", "129843313690921",
-"86709774283672", "108807732150251", "138040001965654", "86096387000557"
-}
-local chargeAnimIds = { "106014898538300", "106014898528300" }
+local renderEvent
+pcall(function() renderEvent = RunService.PreRender end)
+if not renderEvent then
+	pcall(function() renderEvent = RunService.RenderStepped end)
+end
+if not renderEvent then
+	pcall(function() renderEvent = RunService.Heartbeat end)
+end
 
-local lp = Players.LocalPlayer
-local PlayerGui = lp:WaitForChild("PlayerGui")
-local KillersFolder = nil
-local testRemote = nil
-local refsReady = Instance.new("BindableEvent")
+local logStartTime = time()
+local warnedOnce = {}
 
-task.spawn(function()
-    local pf = workspace:FindFirstChild("Players") or workspace:WaitForChild("Players")
-    KillersFolder = pf:FindFirstChild("Killers") or pf:WaitForChild("Killers")
-    testRemote = ReplicatedStorage:WaitForChild("Modules"):WaitForChild("Network"):WaitForChild("RemoteEvent")
-    refsReady:Fire()
-    DebugLog("Referencias inicializadas")
+local function log(tag, message, ...)
+	if not config.verboseLogging then
+		return
+	end
+	if select("#", ...) > 0 then
+		message = string.format(message, ...)
+	end
+	print(string.format("[AutoBlock][%6.2fs][%s] %s", time() - logStartTime, tag, message))
+end
+
+local function logBlock(tag, message, ...)
+	if not config.blockEvents then
+		return
+	end
+	if select("#", ...) > 0 then
+		message = string.format(message, ...)
+	end
+	print(string.format("[AutoBlock][%6.2fs][%s] %s", time() - logStartTime, tag, message))
+end
+
+local function logError(key, tag, message, ...)
+	if select("#", ...) > 0 then
+		message = string.format(message, ...)
+	end
+	local full = string.format("[AutoBlock][%6.2fs][%s][ERROR] %s", time() - logStartTime, tag, message)
+	if warnedOnce[key] then
+		if config.verboseLogging then
+			warn(full)
+		end
+		return
+	end
+	warnedOnce[key] = true
+	warn(full)
+end
+
+local function isAlive(instance)
+	return typeof(instance) == "Instance" and instance.Parent ~= nil
+end
+
+local function normalizeText(value)
+	if type(value) ~= "string" then
+		return ""
+	end
+	return value:lower():gsub("[%s%-_]+", "")
+end
+
+local function toBoolean(value)
+	if type(value) == "boolean" then
+		return value
+	end
+	if type(value) == "number" then
+		return value ~= 0
+	end
+	if type(value) == "string" then
+		local normalized = normalizeText(value)
+		if normalized == "true" or normalized == "1" or normalized == "on" or normalized == "yes" or normalized == "si" or normalized == "sí" or normalized == "activo" then
+			return true
+		end
+		if normalized == "false" or normalized == "0" or normalized == "off" or normalized == "no" or normalized == "inactivo" then
+			return false
+		end
+	end
+	return nil
+end
+
+local function toNumber(value)
+	local number = tonumber(value)
+	if number and number == number and number ~= math.huge and number ~= -math.huge then
+		return number
+	end
+	return nil
+end
+
+local keyAliases = {
+	state = "state",
+	enabled = "state",
+	activo = "state",
+	distance = "distance",
+	distancia = "distance",
+	range = "distance",
+	verboselogging = "verboseLogging",
+	log = "verboseLogging",
+	blockevents = "blockEvents",
+	eventosbloqueo = "blockEvents",
+	verifyblockafterfire = "verifyBlockAfterFire",
+	verificarbloqueo = "verifyBlockAfterFire",
+	lookatkiller = "lookAtKiller",
+	mirarkiller = "lookAtKiller",
+	lookatduration = "lookAtDuration",
+	duracionmirada = "lookAtDuration",
+	miradaduracion = "lookAtDuration"
+}
+
+local function normalizeKey(key)
+	if type(key) ~= "string" then
+		return nil
+	end
+	local normalized = normalizeText(key)
+	return keyAliases[normalized] or normalized
+end
+
+local function resolvePlayerGuiPath(path)
+	if type(path) ~= "string" or path == "" then
+		return nil
+	end
+	local inst = localPlayer
+	for name in path:gmatch("[^%.]+") do
+		if not inst then
+			return nil
+		end
+		local ok, nextInst = pcall(function()
+			return inst:FindFirstChild(name)
+		end)
+		if not ok then
+			return nil
+		end
+		inst = nextInst
+	end
+	return inst
+end
+
+local function findBlockButton(silent)
+	if not silent then
+		log("BLOCK", "Buscando botón Block en ruta exacta: %s", BLOCK_PATH)
+	end
+
+	local ok, button = pcall(resolvePlayerGuiPath, BLOCK_PATH)
+	if ok and typeof(button) == "Instance" and button.Parent then
+		return button
+	end
+
+	local okContainer, container = pcall(resolvePlayerGuiPath, "PlayerGui.MainUI.AbilityContainer")
+	if okContainer and container and typeof(container) == "Instance" then
+		local okFind, found = pcall(function()
+			return container:FindFirstChild(REQUIRED_BLOCK_BUTTON_NAME, true)
+		end)
+		if okFind and found and typeof(found) == "Instance" and found.Parent then
+			local okBtn, isButton = pcall(function()
+				return found:IsA("GuiButton")
+			end)
+			if okBtn and not isButton then
+				local okInner, inner = pcall(function()
+					return found:FindFirstChildWhichIsA("GuiButton", true)
+				end)
+				if okInner and inner then
+					found = inner
+				end
+			end
+			return found
+		end
+	end
+
+	logError("button_not_found", "BLOCK", "Botón Block NO encontrado en %s ni en AbilityContainer", BLOCK_PATH)
+	return nil
+end
+
+local function clearCooldownConns()
+	for _, conn in ipairs(cooldownConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(cooldownConns)
+end
+
+local function updateBlockReady()
+	if not cachedCooldownInst or not cachedCooldownInst.Parent then
+		blockReady = true
+		return
+	end
+	local ok, value = pcall(parseCooldownInstance, cachedCooldownInst)
+	if not ok or type(value) ~= "number" then
+		blockReady = true
+		return
+	end
+	blockReady = value <= 0
+end
+
+local function watchCooldown()
+	clearCooldownConns()
+	if not cachedCooldownInst then
+		blockReady = true
+		return
+	end
+	pcall(updateBlockReady)
+	pcall(function()
+		table.insert(cooldownConns, cachedCooldownInst:GetPropertyChangedSignal("Value"):Connect(updateBlockReady))
+	end)
+	pcall(function()
+		table.insert(cooldownConns, cachedCooldownInst.Changed:Connect(updateBlockReady))
+	end)
+	pcall(function()
+		table.insert(cooldownConns, cachedCooldownInst.Destroying:Connect(function()
+			cachedCooldownInst = nil
+			blockReady = true
+		end))
+	end)
+end
+
+local function clearBlockCache()
+	cachedBlockButton = nil
+	cachedCooldownInst = nil
+	cachedBlockSignal = nil
+	blockReady = true
+	clearCooldownConns()
+	for _, conn in ipairs(blockCacheConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(blockCacheConns)
+end
+
+local function getBlockButtonCached(silent)
+	if cachedBlockButton and cachedBlockButton.Parent then
+		return cachedBlockButton
+	end
+
+	clearBlockCache()
+
+	local button = findBlockButton(silent)
+	if not button then
+		return nil
+	end
+
+	cachedBlockButton = button
+	cachedCooldownInst = button:FindFirstChild("Cooldown") or button:FindFirstChild("CooldownTime")
+
+	local signal = button.MouseButton1Down
+	if typeof(signal) ~= "RBXScriptSignal" then
+		signal = button.MouseButton1Click
+	end
+	if typeof(signal) == "RBXScriptSignal" then
+		cachedBlockSignal = signal
+	else
+		cachedBlockSignal = nil
+	end
+
+	watchCooldown()
+
+	pcall(function()
+		table.insert(blockCacheConns, button.Destroying:Connect(clearBlockCache))
+	end)
+	pcall(function()
+		table.insert(blockCacheConns, button.AncestryChanged:Connect(function(_, parent)
+			if not parent then
+				clearBlockCache()
+			end
+		end))
+	end)
+	pcall(function()
+		table.insert(blockCacheConns, button.ChildAdded:Connect(function(child)
+			if child.Name == "Cooldown" or child.Name == "CooldownTime" then
+				cachedCooldownInst = child
+				watchCooldown()
+			end
+		end))
+	end)
+	pcall(function()
+		table.insert(blockCacheConns, button.ChildRemoved:Connect(function(child)
+			if child == cachedCooldownInst then
+				cachedCooldownInst = button:FindFirstChild("Cooldown") or button:FindFirstChild("CooldownTime")
+				watchCooldown()
+			end
+		end))
+	end)
+
+	log("BLOCK", "Botón cacheado: %s", button:GetFullName())
+	return button
+end
+
+local function stopBlockRetry()
+	blockRetryToken = blockRetryToken + 1
+end
+
+local function ensureBlockButtonAsync()
+	blockRetryToken = blockRetryToken + 1
+	local token = blockRetryToken
+
+	task.spawn(function()
+		while scriptActive and guestActive and token == blockRetryToken do
+			local ok, button = pcall(getBlockButtonCached, true)
+			if ok and button then
+				return
+			end
+			task.wait(BLOCK_RETRY_INTERVAL)
+		end
+	end)
+end
+
+local function parseCooldownNumber(value)
+	if typeof(value) == "number" then
+		return value
+	end
+	if typeof(value) ~= "string" then
+		return 0
+	end
+	local num = value:match("%d+%.?%d*")
+	return tonumber(num) or 0
+end
+
+function parseCooldownInstance(inst)
+	if not inst then
+		return 0
+	end
+	if inst:IsA("NumberValue") or inst:IsA("IntValue") or inst:IsA("FloatValue") then
+		return inst.Value
+	end
+	if inst:IsA("StringValue") then
+		return parseCooldownNumber(inst.Value)
+	end
+	if inst:IsA("TextLabel") or inst:IsA("TextBox") or inst:IsA("TextButton") then
+		return parseCooldownNumber(inst.Text)
+	end
+	return 0
+end
+
+function AutoBlock.GetCooldown(button)
+	if typeof(button) ~= "string" or button == "" then
+		return 0
+	end
+
+	if button == REQUIRED_BLOCK_BUTTON_NAME and cachedCooldownInst and cachedCooldownInst.Parent then
+		local ok, value = pcall(parseCooldownInstance, cachedCooldownInst)
+		if ok and type(value) == "number" then
+			return value
+		end
+	end
+
+	local ok, buttonInstance = pcall(function()
+		return resolvePlayerGuiPath("PlayerGui.MainUI.AbilityContainer." .. button)
+	end)
+	if not ok or not buttonInstance or typeof(buttonInstance) ~= "Instance" then
+		return 0
+	end
+
+	local cooldown = buttonInstance:FindFirstChild("Cooldown")
+		or buttonInstance:FindFirstChild("CooldownTime")
+	if not cooldown then
+		return 0
+	end
+
+	return parseCooldownInstance(cooldown)
+end
+
+local function isBlockReady()
+	return blockReady
+end
+
+local function pressBlock()
+	local button = getBlockButtonCached()
+	if not button then
+		logError("press_no_button", "PRESS", "No hay botón Block disponible")
+		return false
+	end
+
+	local signal = cachedBlockSignal
+	if typeof(signal) ~= "RBXScriptSignal" then
+		logError("press_no_signal", "PRESS", "El botón no tiene MouseButton1Down ni MouseButton1Click")
+		return false
+	end
+
+	local beforeCD = 0
+	if cachedCooldownInst and cachedCooldownInst.Parent then
+		local ok, value = pcall(parseCooldownInstance, cachedCooldownInst)
+		if ok and type(value) == "number" then
+			beforeCD = value
+		end
+	end
+
+	local fireFn = firesignal
+	if type(fireFn) ~= "function" then
+		fireFn = fire_signal
+	end
+	if type(fireFn) ~= "function" then
+		logError("press_no_executor", "PRESS", "Executor no tiene firesignal ni fire_signal")
+		return false
+	end
+
+	local ok, err = pcall(fireFn, signal)
+	if not ok then
+		logError("press_fire_fail", "PRESS", "firesignal falló: %s", tostring(err))
+		return false
+	end
+
+	logBlock("PRESS", "firesignal ejecutado")
+
+	if config.verifyBlockAfterFire and cachedCooldownInst then
+		task.delay(0.15, function()
+			if not scriptActive then
+				return
+			end
+			local inst = cachedCooldownInst
+			if not inst or not inst.Parent then
+				return
+			end
+			local ok2, afterCD = pcall(parseCooldownInstance, inst)
+			if not ok2 or type(afterCD) ~= "number" then
+				return
+			end
+			if afterCD > beforeCD then
+				logBlock("VERIFY", "Cooldown subió %.2f→%.2f (el juego SÍ procesó el click)", beforeCD, afterCD)
+			else
+				logError("verify_no_cd", "VERIFY", "Cooldown sin cambio (%.2f→%.2f)", beforeCD, afterCD)
+			end
+		end)
+	end
+
+	return true
+end
+
+local function findRoot(model)
+	if not model or typeof(model) ~= "Instance" then
+		return nil
+	end
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root then
+		return root
+	end
+	return model:FindFirstChildWhichIsA("BasePart")
+end
+
+local function GetChar()
+	local playersFolder = Workspace:FindFirstChild("Players")
+	if not playersFolder then
+		return nil
+	end
+
+	for _, folderName in ipairs({ "Survivors", "Killers" }) do
+		local folder = playersFolder:FindFirstChild(folderName)
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				local success, username = pcall(function()
+					return child:GetAttribute("Username")
+				end)
+				if success and username == localPlayer.Name then
+					return child.Name
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+local function resolveOwnModel()
+	local playersFolder = Workspace:FindFirstChild("Players")
+	if not playersFolder then
+		return localPlayer.Character
+	end
+
+	for _, folderName in ipairs({ "Survivors", "Killers" }) do
+		local folder = playersFolder:FindFirstChild(folderName)
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				if child:IsA("Model") then
+					local success, username = pcall(function()
+						return child:GetAttribute("Username")
+					end)
+					if success and username == localPlayer.Name then
+						return child
+					end
+				end
+			end
+		end
+	end
+
+	return localPlayer.Character
+end
+
+local function refreshOwnCache(force)
+	if not force and ownModelCache and ownModelCache.Parent then
+		if ownRootCache and ownRootCache.Parent then
+			return ownModelCache
+		end
+		local root = findRoot(ownModelCache)
+		if root then
+			ownRootCache = root
+			return ownModelCache
+		end
+	end
+	local model = resolveOwnModel()
+	ownModelCache = model
+	ownRootCache = findRoot(model)
+	return model
+end
+
+local function getOwnModelCached()
+	return refreshOwnCache(false)
+end
+
+local function getOwnRootCached()
+	if ownRootCache and ownRootCache.Parent then
+		return ownRootCache
+	end
+	refreshOwnCache(true)
+	return ownRootCache
+end
+
+local function invalidateOwnCache()
+	ownModelCache = nil
+	ownRootCache = nil
+end
+
+local function isGuestCharacter()
+	if guestCharacterCached ~= nil then
+		return guestCharacterCached
+	end
+	local ok, name = pcall(GetChar)
+	guestCharacterCached = (ok and name == REQUIRED_CHARACTER_NAME) or false
+	return guestCharacterCached
+end
+
+local function isInRange(targetCharacter)
+	local myRoot = getOwnRootCached()
+	if not myRoot or not myRoot.Parent then
+		return false
+	end
+	local targetRoot = findRoot(targetCharacter)
+	if not targetRoot or not targetRoot.Parent then
+		return false
+	end
+	local ok, dist = pcall(function()
+		return (targetRoot.Position - myRoot.Position).Magnitude
+	end)
+	if not ok or type(dist) ~= "number" then
+		return false
+	end
+	return dist <= config.distance
+end
+
+local function getKillersFolder()
+	local playersFolder = Workspace:FindFirstChild("Players")
+	if not playersFolder then
+		return nil
+	end
+	return playersFolder:FindFirstChild("Killers")
+end
+
+local MAX_AUTO_BLOCK_KILLERS = 2
+
+local function isAliveCharacter(character)
+	if not character or typeof(character) ~= "Instance" or not character.Parent then
+		return false
+	end
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	return hum ~= nil and hum.Parent ~= nil and hum.Health ~= nil and hum.Health > 0
+end
+
+local function getAliveKillerCharacters()
+	local killers = {}
+	local killersFolder = getKillersFolder()
+	if not killersFolder then
+		return killers
+	end
+	for _, child in ipairs(killersFolder:GetChildren()) do
+		if #killers >= MAX_AUTO_BLOCK_KILLERS then
+			break
+		end
+		local character = nil
+		if child:IsA("Model") then
+			character = child
+		elseif child:IsA("Player") and child.Character then
+			character = child.Character
+		end
+		if isAliveCharacter(character) then
+			killers[#killers + 1] = character
+		end
+	end
+	return killers
+end
+
+local function getNearestKillerInRange()
+	local myRoot = getOwnRootCached()
+	if not myRoot or not myRoot.Parent then
+		return nil
+	end
+	local nearest = nil
+	local nearestDistance = nil
+	for _, killer in ipairs(getAliveKillerCharacters()) do
+		local targetRoot = findRoot(killer)
+		if targetRoot and targetRoot.Parent then
+			local ok, distance = pcall(function()
+				return (targetRoot.Position - myRoot.Position).Magnitude
+			end)
+			if ok and type(distance) == "number" and distance <= config.distance then
+				if nearestDistance == nil or distance < nearestDistance then
+					nearest = killer
+					nearestDistance = distance
+				end
+			end
+		end
+	end
+	return nearest
+end
+
+local function isUnderKillers(instance)
+	if not instance or typeof(instance) ~= "Instance" then
+		return false
+	end
+	local killers = getKillersFolder()
+	if not killers then
+		return false
+	end
+	local ok, result = pcall(function()
+		return instance:IsDescendantOf(killers)
+	end)
+	return ok and result == true
+end
+
+local function getAnimationId(track)
+	if typeof(track) ~= "Instance" then
+		return nil
+	end
+	local ok, animation = pcall(function()
+		return track.Animation
+	end)
+	if not ok or not animation then
+		return nil
+	end
+	local ok2, animationId = pcall(function()
+		return tostring(animation.AnimationId):match("%d+")
+	end)
+	if ok2 and animationId then
+		return animationId
+	end
+	return nil
+end
+
+local function getCharacterFromAnimator(animator)
+	if not animator or not animator:IsA("Animator") then
+		return nil
+	end
+	local parent = animator.Parent
+	if not parent then
+		return nil
+	end
+	if parent:IsA("Humanoid") or parent:IsA("AnimationController") then
+		local character = parent.Parent
+		if character and character:IsA("Model") then
+			return character
+		end
+		return nil
+	end
+	local okModel, model = pcall(function()
+		return animator:FindFirstAncestorOfClass("Model")
+	end)
+	if okModel and model and model:IsA("Model") then
+		return model
+	end
+	return nil
+end
+
+local function restoreLookAutoRotate()
+	local humanoid = lookState.humanoid
+	local previousAutoRotate = lookState.previousAutoRotate
+	if humanoid and humanoid.Parent then
+		pcall(function()
+			humanoid.AutoRotate = previousAutoRotate == nil and true or previousAutoRotate
+		end)
+	end
+	lookState.targetCharacter = nil
+	lookState.humanoid = nil
+	lookState.previousAutoRotate = nil
+end
+
+local function stopLookAt()
+	lookState.token = lookState.token + 1
+	if lookState.conn then
+		pcall(function() lookState.conn:Disconnect() end)
+		lookState.conn = nil
+	end
+	restoreLookAutoRotate()
+end
+
+local function lookAtKiller(targetCharacter)
+	if not config.lookAtKiller then
+		return
+	end
+	if not targetCharacter or typeof(targetCharacter) ~= "Instance" then
+		return
+	end
+
+	local myCharacter = localPlayer.Character
+	if not myCharacter then
+		return
+	end
+	local myRoot = myCharacter:FindFirstChild("HumanoidRootPart")
+	if not myRoot then
+		return
+	end
+	local humanoid = myCharacter:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+
+	local targetRoot = findRoot(targetCharacter)
+	if not targetRoot or not targetRoot.Parent then
+		return
+	end
+
+	local previousAutoRotate = humanoid.AutoRotate
+	if lookState.humanoid == humanoid and lookState.previousAutoRotate ~= nil then
+		previousAutoRotate = lookState.previousAutoRotate
+	end
+
+	stopLookAt()
+
+	lookState.token = lookState.token + 1
+	local token = lookState.token
+	lookState.targetCharacter = targetCharacter
+	lookState.humanoid = humanoid
+	lookState.previousAutoRotate = previousAutoRotate
+
+	pcall(function() humanoid.AutoRotate = false end)
+
+	local function faceTarget(activeRoot)
+		if not myRoot.Parent or not activeRoot or not activeRoot.Parent then
+			return false
+		end
+		local myPos = myRoot.Position
+		local targetPos = activeRoot.Position
+		local flatTarget = Vector3.new(targetPos.X, myPos.Y, targetPos.Z)
+		local delta = flatTarget - myPos
+		if delta.Magnitude > 0.01 then
+			myRoot.CFrame = CFrame.new(myPos, flatTarget)
+		end
+		return true
+	end
+
+	faceTarget(targetRoot)
+
+	local thisConn
+	thisConn = renderEvent:Connect(function()
+		if token ~= lookState.token then
+			if thisConn then
+				pcall(function() thisConn:Disconnect() end)
+			end
+			return
+		end
+		if not myRoot.Parent then
+			stopLookAt()
+			return
+		end
+
+		local activeCharacter = lookState.targetCharacter
+		local activeRoot = findRoot(activeCharacter)
+
+		local needsFallback = not activeCharacter
+			or not isAliveCharacter(activeCharacter)
+			or not activeRoot
+			or not activeRoot.Parent
+
+		if not needsFallback then
+			local ok, distance = pcall(function()
+				return (activeRoot.Position - myRoot.Position).Magnitude
+			end)
+			needsFallback = not ok or type(distance) ~= "number" or distance > config.distance
+		end
+
+		if needsFallback then
+			activeCharacter = getNearestKillerInRange()
+			activeRoot = findRoot(activeCharacter)
+			lookState.targetCharacter = activeCharacter
+		end
+
+		if not activeCharacter or not activeRoot or not activeRoot.Parent then
+			stopLookAt()
+			return
+		end
+
+		faceTarget(activeRoot)
+	end)
+	lookState.conn = thisConn
+
+	task.delay(config.lookAtDuration, function()
+		if token ~= lookState.token then
+			return
+		end
+		if thisConn then
+			pcall(function() thisConn:Disconnect() end)
+		end
+		if lookState.conn == thisConn then
+			lookState.conn = nil
+		end
+		restoreLookAutoRotate()
+	end)
+end
+
+local function onAnimationPlayed(track, animator)
+	if not scriptActive or not enabled or not guestActive then
+		return
+	end
+
+	local animationId = getAnimationId(track)
+	if not animationId or config.animationIds[animationId] ~= true then
+		return
+	end
+
+	if not isGuestCharacter() then
+		return
+	end
+	if not isAlive(animator) then
+		return
+	end
+
+	local character = getCharacterFromAnimator(animator)
+	if not character or not isAlive(character) then
+		return
+	end
+	if character == localPlayer.Character then
+		return
+	end
+	if character == getOwnModelCached() then
+		return
+	end
+	if not isInRange(character) then
+		return
+	end
+	if not isUnderKillers(character) then
+		return
+	end
+
+	local killersAlive = getAliveKillerCharacters()
+	local multipleKillers = #killersAlive > 1
+
+	if multipleKillers then
+		lookAtKiller(character)
+	end
+
+	if not isBlockReady() then
+		logBlock("HIT", "Killer=%s anim=%s → SKIP (block en cooldown)", character.Name, animationId)
+		return
+	end
+
+	logBlock("HIT", "Killer=%s anim=%s → intentando bloqueo", character.Name, animationId)
+
+	if not multipleKillers then
+		lookAtKiller(character)
+	end
+
+	local pressed = pressBlock()
+
+	if pressed then
+		logBlock("BLOCK", "Bloqueo enviado (killer=%s anim=%s)", character.Name, animationId)
+	else
+		logError("block_failed", "BLOCK", "Bloqueo FALLIDO (killer=%s anim=%s)", character.Name, animationId)
+	end
+end
+
+local function removeAnimatorConnections(animator)
+	local conn = animatorConns[animator]
+	if conn then
+		pcall(function() conn:Disconnect() end)
+		animatorConns[animator] = nil
+	end
+	local destroyConn = animatorDestroyConns[animator]
+	if destroyConn then
+		pcall(function() destroyConn:Disconnect() end)
+		animatorDestroyConns[animator] = nil
+	end
+end
+
+local function onAnimatorAdded(animator)
+	if animatorConns[animator] then
+		return
+	end
+	if not isAlive(animator) then
+		return
+	end
+	if not animator:IsA("Animator") then
+		return
+	end
+
+	local conn
+	local ok = pcall(function()
+		conn = animator.AnimationPlayed:Connect(function(track)
+			local cbOk, err = pcall(onAnimationPlayed, track, animator)
+			if not cbOk then
+				logError("anim_cb_error", "ANIM", "onAnimationPlayed error: %s", tostring(err))
+			end
+		end)
+	end)
+	if not ok or not conn then
+		logError("animator_connect_fail", "ANIM", "No se pudo conectar a AnimationPlayed de %s", tostring(animator))
+		return
+	end
+
+	animatorConns[animator] = conn
+	log("ANIM", "Conectado: %s", animator:GetFullName())
+
+	pcall(function()
+		animatorDestroyConns[animator] = animator.Destroying:Connect(function()
+			removeAnimatorConnections(animator)
+		end)
+	end)
+end
+
+local function scanForAnimators(root)
+	if not root or typeof(root) ~= "Instance" then
+		return
+	end
+	if root:IsA("Animator") then
+		onAnimatorAdded(root)
+	end
+	local ok, descendants = pcall(function()
+		return root:GetDescendants()
+	end)
+	if not ok or not descendants then
+		return
+	end
+	for _, instance in ipairs(descendants) do
+		if instance:IsA("Animator") then
+			onAnimatorAdded(instance)
+		end
+	end
+end
+
+local function setupAnimatorWatcher()
+	if animatorWatcherConn then
+		return
+	end
+	local killers = getKillersFolder()
+	if killers then
+		scanForAnimators(killers)
+	end
+	animatorWatcherConn = Workspace.DescendantAdded:Connect(function(instance)
+		local ok, err = pcall(function()
+			if instance:IsA("Animator") then
+				if isUnderKillers(instance) then
+					onAnimatorAdded(instance)
+				end
+			elseif instance:IsA("Model") then
+				if isUnderKillers(instance) then
+					scanForAnimators(instance)
+				end
+			end
+		end)
+		if not ok then
+			logError("descendant_cb", "ANIM", "DescendantAdded error: %s", tostring(err))
+		end
+	end)
+end
+
+local function cleanupAnimatorWatcher()
+	if animatorWatcherConn then
+		pcall(function() animatorWatcherConn:Disconnect() end)
+		animatorWatcherConn = nil
+	end
+	local animators = {}
+	for animator in pairs(animatorConns) do
+		table.insert(animators, animator)
+	end
+	for _, animator in ipairs(animators) do
+		removeAnimatorConnections(animator)
+	end
+end
+
+local function cancelGuestPoll()
+	guestPollToken = guestPollToken + 1
+end
+
+local function stopGuest()
+	cancelGuestPoll()
+	if not guestActive then
+		return
+	end
+	guestActive = false
+	stopBlockRetry()
+	cleanupAnimatorWatcher()
+	clearBlockCache()
+	invalidateOwnCache()
+	stopLookAt()
+	log("GUEST", "AutoBlock desactivado (no es %s)", REQUIRED_CHARACTER_NAME)
+end
+
+local function startGuest()
+	if guestActive then
+		return
+	end
+	guestActive = true
+	invalidateOwnCache()
+	setupAnimatorWatcher()
+	ensureBlockButtonAsync()
+	log("GUEST", "AutoBlock activado (%s detectado)", REQUIRED_CHARACTER_NAME)
+end
+
+local function pollGuest()
+	cancelGuestPoll()
+
+	if guestActive then
+		return
+	end
+
+	local token = guestPollToken
+
+	task.spawn(function()
+		while scriptActive and token == guestPollToken do
+			guestCharacterCached = nil
+			if isGuestCharacter() then
+				if scriptActive and token == guestPollToken then
+					startGuest()
+				end
+				return
+			end
+			task.wait(GUEST_POLL_INTERVAL)
+		end
+	end)
+end
+
+local function applyConfig(canonical, value)
+	if canonical == "state" then
+		local boolean = toBoolean(value)
+		if boolean ~= nil then
+			enabled = boolean
+			logBlock("CONFIG", "state = %s", tostring(enabled))
+		end
+	elseif canonical == "distance" then
+		local number = toNumber(value)
+		if number and number >= 0 then
+			config.distance = number
+			log("CONFIG", "distance = %.1f", number)
+		end
+	elseif canonical == "verboseLogging" then
+		local boolean = toBoolean(value)
+		if boolean ~= nil then
+			config.verboseLogging = boolean
+			if boolean then
+				print(string.format("[AutoBlock][%6.2fs][CONFIG] verboseLogging activado", time() - logStartTime))
+			end
+		end
+	elseif canonical == "blockEvents" then
+		local boolean = toBoolean(value)
+		if boolean ~= nil then
+			config.blockEvents = boolean
+			log("CONFIG", "blockEvents = %s", tostring(boolean))
+		end
+	elseif canonical == "verifyBlockAfterFire" then
+		local boolean = toBoolean(value)
+		if boolean ~= nil then
+			config.verifyBlockAfterFire = boolean
+			log("CONFIG", "verifyBlockAfterFire = %s", tostring(boolean))
+		end
+	elseif canonical == "lookAtKiller" then
+		local boolean = toBoolean(value)
+		if boolean ~= nil then
+			config.lookAtKiller = boolean
+			log("CONFIG", "lookAtKiller = %s", tostring(boolean))
+		end
+	elseif canonical == "lookAtDuration" then
+		local number = toNumber(value)
+		if number and number >= 0 then
+			config.lookAtDuration = number
+			log("CONFIG", "lookAtDuration = %.2f", number)
+		end
+	end
+end
+
+function AutoBlock.set(key, value)
+	local canonical = normalizeKey(key)
+	if not canonical then
+		return false
+	end
+	local ok = pcall(applyConfig, canonical, value)
+	return ok
+end
+
+function AutoBlock.State(value)
+	if value == nil then
+		return enabled
+	end
+	AutoBlock.set("state", value)
+	return enabled
+end
+
+function AutoBlock.GetChar()
+	local ok, name = pcall(GetChar)
+	if ok then
+		return name
+	end
+	return nil
+end
+
+function AutoBlock.Diagnose()
+	print("========================================")
+	print("  AutoBlock Diagnose")
+	print("========================================")
+	print(string.format("Version: %d", SCRIPT_VERSION))
+	print(string.format("Enabled: %s | scriptActive: %s | guestActive: %s",
+		tostring(enabled), tostring(scriptActive), tostring(guestActive)))
+	print(string.format("Config: distance=%.1f, verboseLogging=%s, blockEvents=%s",
+		config.distance, tostring(config.verboseLogging), tostring(config.blockEvents)))
+
+	local okChar, charName = pcall(AutoBlock.GetChar)
+	print(string.format("Character detectado: %s (requerido: %s)",
+		okChar and tostring(charName) or "ERROR", REQUIRED_CHARACTER_NAME))
+
+	if not guestActive then
+		print("AutoBlock INACTIVO (personaje no es " .. REQUIRED_CHARACTER_NAME .. ")")
+		print("========================================")
+		return
+	end
+
+	local okCd, cdValue = pcall(AutoBlock.GetCooldown, REQUIRED_BLOCK_BUTTON_NAME)
+	print(string.format("Cooldown Block: %s", okCd and string.format("%.2fs", cdValue) or "ERROR"))
+	print(string.format("blockReady: %s", tostring(blockReady)))
+
+	local okBtn, button = pcall(getBlockButtonCached)
+	if not okBtn or not button then
+		print("Botón Block: NO ENCONTRADO")
+		print("========================================")
+		return
+	end
+
+	print(string.format("Botón Block: %s", button:GetFullName()))
+	print(string.format("  Visible: %s | Active: %s | Interactable: %s",
+		tostring(button.Visible), tostring(button.Active), tostring(button.Interactable)))
+	print(string.format("  Cooldown inst: %s", cachedCooldownInst and cachedCooldownInst:GetFullName() or "NIL"))
+
+	if typeof(cachedBlockSignal) == "RBXScriptSignal" then
+		print("  Signal: OK")
+	else
+		print("  Signal: FALTANTE")
+	end
+
+	local animatorCount = 0
+	for _ in pairs(animatorConns) do
+		animatorCount = animatorCount + 1
+	end
+	print(string.format("Animators conectados: %d", animatorCount))
+
+	local killers = getKillersFolder()
+	if killers then
+		print(string.format("Killers en carpeta: %d", #killers:GetChildren()))
+	else
+		print("Killers: carpeta NO encontrada")
+	end
+
+	print("========================================")
+end
+
+local gameConns = {}
+local boundGame = false
+
+local function disconnectGameConns()
+	for _, conn in ipairs(gameConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(gameConns)
+end
+
+local function bindGameSignals()
+	local g = getGameModule()
+	if g == boundGame then
+		return
+	end
+
+	disconnectGameConns()
+	boundGame = g
+	Game = g
+
+	if Game then
+		gameConns[#gameConns + 1] = Game.OnRoundReady:Connect(function()
+			local ok, err = pcall(function()
+				guestCharacterCached = nil
+				if guestActive then
+					local killers = getKillersFolder()
+					if killers then
+						scanForAnimators(killers)
+					end
+					ensureBlockButtonAsync()
+				else
+					pollGuest()
+				end
+			end)
+			if not ok then
+				logError("round_ready_cb", "GAME", "OnRoundReady error: %s", tostring(err))
+			end
+		end)
+		gameConns[#gameConns + 1] = Game.OnEnd:Connect(function()
+			local ok, err = pcall(function()
+				stopGuest()
+				guestCharacterCached = nil
+				clearBlockCache()
+				invalidateOwnCache()
+			end)
+			if not ok then
+				logError("round_end_cb", "GAME", "OnEnd error: %s", tostring(err))
+			end
+		end)
+	end
+end
+
+local loadConns = {}
+
+pcall(function()
+	loadConns[#loadConns + 1] = localPlayer.CharacterAdded:Connect(function()
+		local ok, err = pcall(function()
+			guestCharacterCached = nil
+			stopLookAt()
+			invalidateOwnCache()
+			if guestActive then
+				setupAnimatorWatcher()
+				ensureBlockButtonAsync()
+			else
+				pollGuest()
+			end
+		end)
+		if not ok then
+			logError("char_added_cb", "CHAR", "CharacterAdded error: %s", tostring(err))
+		end
+	end)
+	loadConns[#loadConns + 1] = localPlayer.CharacterRemoving:Connect(function()
+		local ok, err = pcall(function()
+			stopGuest()
+			guestCharacterCached = nil
+		end)
+		if not ok then
+			logError("char_remove_cb", "CHAR", "CharacterRemoving error: %s", tostring(err))
+		end
+	end)
 end)
 
--- Variables de depuración
-local lastBlockAttempt = 0
-local BLOCK_COOLDOWN = 0.1
+local function cleanupAll()
+	scriptActive = false
+	enabled = false
+	stopGuest()
+	guestCharacterCached = nil
+	invalidateOwnCache()
+	disconnectGameConns()
 
-local lastReplaceTime = { block = 0, punch = 0, charge = 0 }
-local lastAimTrigger = {}
-local AIM_WINDOW = 0.5
-local AIM_COOLDOWN = 0.6
-local _lastPunchMessageTime = 0
-local MESSAGE_PUNCH_COOLDOWN = 0.6
-local _punchPrevPlaying = {}
-local _lastBlockMessageTime = 0
-local MESSAGE_BLOCK_COOLDOWN = 0.6
-local _blockPrevPlaying = {}
-local PRED_SECONDS_FORWARD = 0.25
-local PRED_SECONDS_LATERAL = 0.18
-local PRED_MAX_FORWARD = 6
-local PRED_MAX_LATERAL = 4
-local ANG_TURN_MULTIPLIER = 0.6
-local SMOOTHING_LERP = 0.22
-local killerState = {}
-local predictiveCooldown = 0
-local _hitboxDraggingDebounce = false
-local HITBOX_DETECT_RADIUS = 6
-local lastBlockTime = 0
-local lastPunchTime = 0
-local cachedAnimator = nil
-local cachedPlayerGui = PlayerGui
-local cachedPunchBtn, cachedBlockBtn, cachedCharges, cachedCooldown, cachedChargeBtn, cachedCloneBtn = nil, nil, nil, nil, nil, nil
-local detectionRangeSq = State.detectionRange * State.detectionRange
-local facingVisuals = {}
-local detectionCircles = {}
-local killerInRangeSince = nil
-local _savedManualAntiFlickDelay = State.antiFlickDelay or 0
-local soundHooks = {}
-local soundBlockedUntil = {}
-local AUDIO_PREDICT_DT = 0.08
-local AUDIO_LOCAL_COOLDOWN = 0.35
-local AUDIO_SOUND_THROTTLE = 1.0
-local lastLocalBlockTime = 0
-local ORIGINAL_DASH_SPEED = 60
-local controlChargeActive = false
-local overrideConnection = nil
-local savedHumanoidState = {}
-local chargeAimActive = false
-local string_match = string.match
-local tostring_local = tostring
+	for _, conn in ipairs(loadConns) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(loadConns)
 
--- Función mejorada para bloquear usando firesignal
-local function FireBlockButton()
-    if not cachedBlockBtn then
-        DebugLog("Error: cachedBlockBtn es nil")
-        return false
-    end
-    
-    local now = tick()
-    if now - lastBlockAttempt < BLOCK_COOLDOWN then
-        DebugLog("Block en cooldown, ignorando")
-        return false
-    end
-    
-    lastBlockAttempt = now
-    DebugLog("🔥 EJECUTANDO BLOCK VIA FIRESIGNAL")
-    
-    local success, err = pcall(function()
-        cachedBlockBtn:FireSignal("MouseButton1Click")
-    end)
-    
-    if success then
-        DebugLog("✅ Block ejecutado exitosamente")
-        return true
-    else
-        DebugLog("❌ Error al ejecutar block:", err)
-        return false
-    end
+	if shared then
+		shared.__AutoBlock = nil
+		shared.__AutoBlockVersion = nil
+		shared.__AutoBlockCleanup = nil
+	end
 end
 
-local function refreshAnimator()
-    local char = lp.Character
-    if not char then cachedAnimator = nil return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if hum then cachedAnimator = hum:FindFirstChildOfClass("Animator") or nil
-    else cachedAnimator = nil end
+bindGameSignals()
+
+pollGuest()
+
+if shared then
+	shared.__AutoBlock = AutoBlock
+	shared.__AutoBlockVersion = SCRIPT_VERSION
+	shared.__AutoBlockCleanup = cleanupAll
 end
 
-local function refreshUIRefs()
-    cachedPlayerGui = lp:FindFirstChild("PlayerGui") or PlayerGui
-    local main = cachedPlayerGui and cachedPlayerGui:FindFirstChild("MainUI")
-    if main then
-        local ability = main:FindFirstChild("AbilityContainer")
-        cachedPunchBtn = ability and ability:FindFirstChild("Punch")
-        cachedBlockBtn = ability and ability:FindFirstChild("Block")
-        cachedChargeBtn = ability and ability:FindFirstChild("Charge")
-        cachedCloneBtn = ability and ability:FindFirstChild("Clone")
-        cachedCharges = cachedPunchBtn and cachedPunchBtn:FindFirstChild("Charges")
-        cachedCooldown = cachedBlockBtn and cachedBlockBtn:FindFirstChild("CooldownTime")
-        
-        if cachedBlockBtn then
-            DebugLog("✅ UI actualizada - Block button encontrado")
-        else
-            DebugLog("⚠️ UI actualizada - Block button NO encontrado")
-        end
-    else
-        cachedPunchBtn, cachedBlockBtn, cachedCharges, cachedCooldown, cachedChargeBtn, cachedCloneBtn = nil, nil, nil, nil, nil, nil
-        DebugLog("⚠️ MainUI no encontrado")
-    end
-end
-
-local function isFacing(localRoot, targetRoot)
-    if not State.facingCheckEnabled then return true end
-    local dx = localRoot.Position.X - targetRoot.Position.X
-    local dy = localRoot.Position.Y - targetRoot.Position.Y
-    local dz = localRoot.Position.Z - targetRoot.Position.Z
-    local mag = math.sqrt(dx*dx + dy*dy + dz*dz)
-    if mag == 0 then return true end
-    local invMag = 1 / mag
-    local ux, uy, uz = dx * invMag, dy * invMag, dz * invMag
-    local lv = targetRoot.CFrame.LookVector
-    local lx, ly, lz = lv.X, lv.Y, lv.Z
-    local dot = lx * ux + ly * uy + lz * uz
-    return dot > (State.customFacingDot or -0.3)
-end
-
-local function updateFacingVisual(killer, visual)
-    if not (killer and visual and visual.Parent) then return end
-    local hrp = killer:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    local dot = math.clamp(State.customFacingDot or -0.3, -1, 1)
-    local angle = math.acos(dot)
-    local frac = angle / math.pi
-    local minFrac = 0.20
-    local radius = math.max(1, State.detectionRange * (minFrac + (1 - minFrac) * frac))
-    visual.Radius = radius
-    visual.Height = 0.12
-    local forwardDist = State.detectionRange * (0.35 + 0.15 * frac)
-    local yOffset = -(hrp.Size.Y / 2 + 0.05)
-    visual.CFrame = CFrame.new(0, yOffset, -forwardDist) * CFrame.Angles(math.rad(90), 0, 0)
-    local myRoot = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
-    local inRange, facingOkay = false, false
-    if myRoot and hrp then
-        local dist = (hrp.Position - myRoot.Position).Magnitude
-        inRange = dist <= State.detectionRange
-        facingOkay = (not State.facingCheckEnabled) or isFacing(myRoot, hrp)
-    end
-    if inRange and facingOkay then
-        visual.Color3 = Color3.fromRGB(0, 255, 0)
-        visual.Transparency = 0.40
-    else
-        visual.Color3 = Color3.fromRGB(255, 255, 0)
-        visual.Transparency = 0.85
-    end
-end
-
-local function addFacingVisual(killer)
-    if not killer or not killer:IsA("Model") or facingVisuals[killer] then return end
-    local hrp = killer:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    local visual = Instance.new("CylinderHandleAdornment")
-    visual.Name = "FacingCheckVisual"
-    visual.Adornee = hrp
-    visual.AlwaysOnTop = true
-    visual.ZIndex = 2
-    visual.Transparency = 0.55
-    visual.Color3 = Color3.fromRGB(0, 255, 0)
-    visual.Parent = hrp
-    facingVisuals[killer] = visual
-    updateFacingVisual(killer, visual)
-end
-
-local function removeFacingVisual(killer)
-    local v = facingVisuals[killer]
-    if v then v:Destroy() facingVisuals[killer] = nil end
-end
-
-local function refreshFacingVisuals()
-    if not KillersFolder then return end
-    for _, k in ipairs(KillersFolder:GetChildren()) do
-        if State.facingVisualOn then
-            local hrp = k:FindFirstChild("HumanoidRootPart") or k:WaitForChild("HumanoidRootPart", 5)
-            if hrp then addFacingVisual(k) end
-        else
-            removeFacingVisual(k)
-        end
-    end
-end
-
-local function addKillerCircle(killer)
-    if not killer:FindFirstChild("HumanoidRootPart") or detectionCircles[killer] then return end
-    local hrp = killer.HumanoidRootPart
-    local circle = Instance.new("CylinderHandleAdornment")
-    circle.Name = "KillerDetectionCircle"
-    circle.Adornee = hrp
-    circle.Color3 = Color3.fromRGB(255, 0, 0)
-    circle.AlwaysOnTop = true
-    circle.ZIndex = 1
-    circle.Transparency = 0.6
-    circle.Radius = State.detectionRange
-    circle.Height = 0.12
-    local yOffset = -(hrp.Size.Y / 2 + 0.05)
-    circle.CFrame = CFrame.new(0, yOffset, 0) * CFrame.Angles(math.rad(90), 0, 0)
-    circle.Parent = hrp
-    detectionCircles[killer] = circle
-end
-
-local function removeKillerCircle(killer)
-    if detectionCircles[killer] then
-        detectionCircles[killer]:Destroy()
-        detectionCircles[killer] = nil
-    end
-end
-
-local function refreshKillerCircles()
-    if not KillersFolder then return end
-    for _, killer in ipairs(KillersFolder:GetChildren()) do
-        if State.killerCirclesVisible then addKillerCircle(killer) else removeKillerCircle(killer) end
-    end
-end
-
-local function SendNotif(title, text, duration)
-    StarterGui:SetCore("SendNotification", { Title = title or "Hello", Text = text or "hi", Duration = duration or 4 })
-end
-
-local function getNearestKillerModel()
-    if not KillersFolder then return nil end
-    local myChar = lp.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    if not myRoot then return nil end
-    local closest, closestDist = nil, math.huge
-    for _, k in ipairs(KillersFolder:GetChildren()) do
-        if k and k:IsA("Model") then
-            local hrp = k:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                local d = (hrp.Position - myRoot.Position).Magnitude
-                if d < closestDist then closest, closestDist = k, d end
-            end
-        end
-    end
-    return closest
-end
-
-local function applyDelayForKillerModel(killerModel)
-    if not killerModel then
-        if State.antiFlickDelay ~= _savedManualAntiFlickDelay then State.antiFlickDelay = _savedManualAntiFlickDelay end
-        return
-    end
-    local key = (tostring(killerModel.Name) or ""):lower()
-    local mapped = killerDelayMap[key]
-    if mapped ~= nil then
-        if State.antiFlickDelay ~= mapped then State.antiFlickDelay = mapped end
-    else
-        if State.antiFlickDelay ~= _savedManualAntiFlickDelay then State.antiFlickDelay = _savedManualAntiFlickDelay end
-    end
-end
-
-local adjustTicker = 0
-local function doImmediateUpdate()
-    if not State.autoAdjustDBTFBPS then return end
-    applyDelayForKillerModel(getNearestKillerModel())
-end
-
-local function getHumanoid()
-    if not lp or not lp.Character then return nil end
-    return lp.Character:FindFirstChildOfClass("Humanoid")
-end
-
-local function saveHumState(hum)
-    if not hum or savedHumanoidState[hum] then return end
-    local s = {}
-    pcall(function()
-        s.WalkSpeed = hum.WalkSpeed
-        local ok, _ = pcall(function() s.JumpPower = hum.JumpPower end)
-        if not ok then pcall(function() s.JumpPower = hum.JumpHeight end) end
-        local ok2, ar = pcall(function() return hum.AutoRotate end)
-        if ok2 then s.AutoRotate = ar end
-        s.PlatformStand = hum.PlatformStand
-    end)
-    savedHumanoidState[hum] = s
-end
-
-local function restoreHumState(hum)
-    if not hum then return end
-    local s = savedHumanoidState[hum]
-    if not s then return end
-    pcall(function()
-        if s.WalkSpeed ~= nil then hum.WalkSpeed = s.WalkSpeed end
-        if s.JumpPower ~= nil then
-            local ok, _ = pcall(function() hum.JumpPower = s.JumpPower end)
-            if not ok then pcall(function() hum.JumpHeight = s.JumpPower end) end
-        end
-        if s.AutoRotate ~= nil then pcall(function() hum.AutoRotate = s.AutoRotate end) end
-        if s.PlatformStand ~= nil then hum.PlatformStand = s.PlatformStand end
-    end)
-    savedHumanoidState[hum] = nil
-end
-
-local function startOverride()
-    if controlChargeActive then return end
-    local hum = getHumanoid()
-    if not hum then return end
-    controlChargeActive = true
-    saveHumState(hum)
-    pcall(function() hum.WalkSpeed = ORIGINAL_DASH_SPEED hum.AutoRotate = false end)
-    overrideConnection = RunService.RenderStepped:Connect(function()
-        local humanoid = getHumanoid()
-        local rootPart = humanoid and humanoid.Parent and humanoid.Parent:FindFirstChild("HumanoidRootPart")
-        if not humanoid or not rootPart then return end
-        pcall(function() humanoid.WalkSpeed = ORIGINAL_DASH_SPEED humanoid.AutoRotate = false end)
-        local direction = rootPart.CFrame.LookVector
-        local horizontal = Vector3.new(direction.X, 0, direction.Z)
-        if horizontal.Magnitude > 0 then humanoid:Move(horizontal.Unit) else humanoid:Move(Vector3.new(0,0,0)) end
-    end)
-end
-
-local function stopOverride()
-    if not controlChargeActive then return end
-    controlChargeActive = false
-    if overrideConnection then pcall(function() overrideConnection:Disconnect() end) overrideConnection = nil end
-    local hum = getHumanoid()
-    if hum then
-        pcall(function()
-            restoreHumState(hum)
-            hum:Move(Vector3.new(0,0,0))
-        end)
-    end
-end
-
-local function detectChargeAnimation()
-    local hum = getHumanoid()
-    if not hum then return false end
-    for _, track in ipairs(hum:GetPlayingAnimationTracks()) do
-        local ok, animId = pcall(function() return tostring(track.Animation and track.Animation.AnimationId or ""):match("%d+") end)
-        if ok and animId and animId ~= "" then
-            if table.find(chargeAnimIds, animId) then return true end
-            if State.customChargeEnabled and State.customChargeAnimId and tostring(State.customChargeAnimId) ~= "" then
-                if tostring(animId) == tostring(State.customChargeAnimId) then return true end
-            end
-        end
-    end
-    return false
-end
-
-local function addESP(obj)
-    if not obj:IsA("Model") or not obj:FindFirstChild("HumanoidRootPart") then return end
-    local plr = Players:GetPlayerFromCharacter(obj)
-    if not plr or obj:FindFirstChild("ESP_Highlight") then return end
-    local highlight = Instance.new("Highlight")
-    highlight.Name = "ESP_Highlight"
-    highlight.FillColor = Color3.fromRGB(255, 0, 0)
-    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    highlight.Adornee = obj
-    highlight.Parent = obj
-    local billboard = Instance.new("BillboardGui")
-    billboard.Name = "ESP_Billboard"
-    billboard.Size = UDim2.new(0, 100, 0, 50)
-    billboard.AlwaysOnTop = true
-    billboard.Adornee = obj:FindFirstChild("HumanoidRootPart")
-    billboard.Parent = obj
-    local textLabel = Instance.new("TextLabel")
-    textLabel.Name = "ESP_Text"
-    textLabel.Size = UDim2.new(1, 0, 1, 0)
-    textLabel.BackgroundTransparency = 1
-    textLabel.TextColor3 = Color3.fromRGB(255, 0, 0)
-    textLabel.TextScaled = true
-    textLabel.Font = Enum.Font.SourceSansBold
-    textLabel.Text = obj.Name
-    textLabel.Parent = billboard
-end
-
-local function clearESP(obj)
-    if obj:FindFirstChild("ESP_Highlight") then obj.ESP_Highlight:Destroy() end
-    if obj:FindFirstChild("ESP_Billboard") then obj.ESP_Billboard:Destroy() end
-end
-
-local function refreshESP()
-    if not KillersFolder then return end
-    if not State.espEnabled then
-        for _, killer in pairs(KillersFolder:GetChildren()) do clearESP(killer) end
-        return
-    end
-    for _, killer in pairs(KillersFolder:GetChildren()) do addESP(killer) end
-end
-
--- Funciones de acción con depuración
-local function fireGuiBlock()
-    DebugLog("🔥 fireGuiBlock: Usando FireSignal en Block button")
-    FireBlockButton()
-end
-
-local function fireGuiPunch()
-    if not cachedPunchBtn then 
-        DebugLog("⚠️ fireGuiPunch: cachedPunchBtn es nil")
-        return 
-    end
-    DebugLog("👊 EJECUTANDO PUNCH VIA FIRESIGNAL")
-    local success, err = pcall(function()
-        cachedPunchBtn:FireSignal("MouseButton1Click")
-    end)
-    if success then
-        DebugLog("✅ Punch ejecutado exitosamente")
-    else
-        DebugLog("❌ Error al ejecutar punch:", err)
-    end
-end
-
-local function fireGuiCharge()
-    if not cachedChargeBtn then 
-        DebugLog("⚠️ fireGuiCharge: cachedChargeBtn es nil")
-        return 
-    end
-    DebugLog("⚡ EJECUTANDO CHARGE VIA FIRESIGNAL")
-    local success, err = pcall(function()
-        cachedChargeBtn:FireSignal("MouseButton1Click")
-    end)
-    if success then
-        DebugLog("✅ Charge ejecutado exitosamente")
-    else
-        DebugLog("❌ Error al ejecutar charge:", err)
-    end
-end
-
-local function fireGuiClone()
-    if not cachedCloneBtn then 
-        DebugLog("⚠️ fireGuiClone: cachedCloneBtn es nil")
-        return 
-    end
-    DebugLog("👥 EJECUTANDO CLONE VIA FIRESIGNAL")
-    local success, err = pcall(function()
-        cachedCloneBtn:FireSignal("MouseButton1Click")
-    end)
-    if success then
-        DebugLog("✅ Clone ejecutado exitosamente")
-    else
-        DebugLog("❌ Error al ejecutar clone:", err)
-    end
-end
-
-local function playCustomAnim(animId, isPunch)
-    local Humanoid = getHumanoid()
-    if not Humanoid or not animId or animId == "" then return end
-    local now = tick()
-    local lastTime = isPunch and lastPunchTime or lastBlockTime
-    if now - lastTime < 1 then return end
-    for _, track in ipairs(Humanoid:GetPlayingAnimationTracks()) do
-        local animNum = tostring(track.Animation and track.Animation.AnimationId):match("%d+")
-        if table.find(isPunch and punchAnimIds or blockAnimIds, animNum) then pcall(function() track:Stop() end) end
-    end
-    local anim = Instance.new("Animation")
-    anim.AnimationId = "rbxassetid://" .. animId
-    local success, track = pcall(function() return Humanoid:LoadAnimation(anim) end)
-    if success and track then
-        track:Play()
-        if isPunch then lastPunchTime = now else lastBlockTime = now end
-        local duration = isPunch and State.custompunchdelay or State.customblockdelay
-        task.delay(duration, function() pcall(function() if track and track.IsPlaying then track:Stop() end end) end)
-    end
-end
-
-coroutine.wrap(function()
-    local hrp, c, vel, movel = nil, nil, nil, 0.1
-    while true do
-        RunService.Heartbeat:Wait()
-        if State.hiddenfling then
-            while State.hiddenfling and not (c and c.Parent and hrp and hrp.Parent) do
-                RunService.Heartbeat:Wait()
-                c = lp.Character
-                hrp = c and c:FindFirstChild("HumanoidRootPart")
-            end
-            if State.hiddenfling and hrp then
-                vel = hrp.Velocity
-                hrp.Velocity = vel * State.flingPower + Vector3.new(0, State.flingPower, 0)
-                RunService.RenderStepped:Wait()
-                hrp.Velocity = vel
-                RunService.Stepped:Wait()
-                hrp.Velocity = vel + Vector3.new(0, movel, 0)
-                movel = movel * -1
-            end
-        end
-    end
-end)()
-
-local function sendChatMessage(text)
-    if not text or text:match("^%s*$") then return end
-    local TextChatService = game:GetService("TextChatService")
-    local channel = TextChatService.TextChannels.RBXGeneral
-    channel:SendAsync(text)
-end
-
-local function extractNumericSoundId(sound)
-    if not sound then return nil end
-    local sid = sound.SoundId
-    if not sid then return nil end
-    sid = (type(sid) == "string") and sid or tostring_local(sid)
-    local num = string_match(sid, "rbxassetid://(%d+)") or string_match(sid, "://(%d+)") or string_match(sid, "^(%d+)$")
-    if num and #num > 0 then 
-        DebugLog("🎵 Sound ID detectado:", num)
-        return num 
-    end
-    local hash = string_match(sid, "[&%?]hash=([^&]+)")
-    if hash then return "&hash=" .. hash end
-    local path = string_match(sid, "rbxasset://sounds/.+")
-    if path then return path end
-    return nil
-end
-
-local function getSoundWorldPosition(sound)
-    if not sound then return nil end
-    local parent = sound.Parent
-    if parent then
-        if parent:IsA("BasePart") then return parent.Position, parent end
-        if parent:IsA("Attachment") then
-            local gp = parent.Parent
-            if gp and gp:IsA("BasePart") then return gp.Position, gp end
-        end
-    end
-    if KillersFolder and sound:IsDescendantOf(KillersFolder) then
-        local root = parent or sound
-        local found = root:FindFirstChildWhichIsA("BasePart", true)
-        if found then return found.Position, found end
-    end
-    return nil, nil
-end
-
-local function getCharacterFromDescendant(inst)
-    if not inst then return nil end
-    local model = inst:FindFirstAncestorOfClass("Model")
-    if model and model:FindFirstChildOfClass("Humanoid") then return model end
-    return nil
-end
-
-local function isPointInsidePart(part, point)
-    if not (part and point) then return false end
-    local rel = part.CFrame:PointToObjectSpace(point)
-    local half = part.Size * 0.5
-    return math.abs(rel.X) <= half.X + 0.001 and math.abs(rel.Y) <= half.Y + 0.001 and math.abs(rel.Z) <= half.Z + 0.001
-end
-
-local function distSq(a, b)
-    local dx = a.X - b.X local dy = a.Y - b.Y local dz = a.Z - b.Z
-    return dx*dx + dy*dy + dz*dz
-end
-
-local function stopChargeAim() chargeAimActive = false end
-
-local function startChargeAimUntilChargeEnds(fallbackSec)
-    stopChargeAim()
-    chargeAimActive = true
-    task.spawn(function()
-        local fallback = tonumber(fallbackSec) or 1.2
-        local function getCharObjects()
-            local char = lp.Character
-            if not char then return nil, nil, nil end
-            return char:FindFirstChildOfClass("Humanoid"), char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Animator")
-        end
-        local humanoid, myRoot, animator = getCharObjects()
-        if humanoid then pcall(function() humanoid.AutoRotate = false end) end
-        local seenChargeAnim = false
-        local watchStart = tick()
-        while chargeAimActive do
-            humanoid, myRoot, animator = getCharObjects()
-            if not myRoot then break end
-            local killerModel = getNearestKillerModel()
-            local targetHRP = (killerModel and killerModel:FindFirstChild("HumanoidRootPart")) or nil
-            if targetHRP then
-                local pred = (type(State.predictionValue) == "number") and State.predictionValue or 0
-                local predictedPos = targetHRP.Position + (targetHRP.CFrame.LookVector * pred)
-                pcall(function() myRoot.CFrame = CFrame.lookAt(myRoot.Position, predictedPos) end)
-            end
-            local stillPlaying = false
-            if animator then
-                local ok, tracks = pcall(function() return animator:GetPlayingAnimationTracks() end)
-                if ok and tracks then
-                    for _, track in ipairs(tracks) do
-                        local animId = nil
-                        pcall(function() animId = tostring(track.Animation and track.Animation.AnimationId or ""):match("%d+") end)
-                        if animId and table.find(chargeAnimIds, animId) then
-                            stillPlaying = true
-                            seenChargeAnim = true
-                            break
-                        end
-                    end
-                end
-            end
-            if seenChargeAnim and not stillPlaying then break end
-            if not seenChargeAnim and (tick() - watchStart) > fallback then break end
-            task.wait()
-        end
-        if humanoid then pcall(function() humanoid.AutoRotate = true end) end
-        chargeAimActive = false
-    end)
-end
-
-local function _attemptForSound(sound, idParam, mode)
-    if not State.autoBlockAudioOn or not sound or not sound:IsA("Sound") or not sound.IsPlaying then return end
-    local now = tick()
-    local hook = soundHooks[sound]
-    local id = idParam or (hook and hook.id) or extractNumericSoundId(sound)
-    
-    if not id then 
-        DebugLog("⚠️ Sound sin ID válido")
-        return 
-    end
-    
-    if autoBlockTriggerSounds[id] then
-        DebugLog("🎯 HIT DETECTED - Sound ID válido:", id, "Modo:", mode)
-    else
-        return
-    end
-    
-    if soundBlockedUntil[sound] and now < soundBlockedUntil[sound] then return end
-    if now - lastLocalBlockTime < AUDIO_LOCAL_COOLDOWN then return end
-    
-    if mode == "Block" or mode == "Charge" then
-        if not cachedBlockBtn or not cachedCooldown or not cachedCharges then refreshUIRefs() end
-    elseif mode == "Clone" then
-        if not cachedCloneBtn then refreshUIRefs() end
-    end
-    
-    local myChar = lp.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    if not myRoot then return end
-    
-    local char = hook and hook.char
-    local hrp = hook and hook.hrp
-    
-    if not hrp then
-        local soundPos, soundPart = getSoundWorldPosition(sound)
-        if not soundPart then return end
-        char = getCharacterFromDescendant(soundPart)
-        hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if hook then hook.char = char hook.hrp = hrp
-        else soundHooks[sound] = { id = id, char = char, hrp = hrp } hook = soundHooks[sound] end
-    end
-    
-    if not hrp then return end
-    
-    local v = hrp.Velocity or Vector3.new()
-    local predictedX = hrp.Position.X + v.X * AUDIO_PREDICT_DT
-    local predictedY = hrp.Position.Y + v.Y * AUDIO_PREDICT_DT
-    local predictedZ = hrp.Position.Z + v.Z * AUDIO_PREDICT_DT
-    local dx = predictedX - myRoot.Position.X
-    local dy = predictedY - myRoot.Position.Y
-    local dz = predictedZ - myRoot.Position.Z
-    local distSqPred = dx*dx + dy*dy + dz*dz
-    
-    if detectionRangeSq and distSqPred > detectionRangeSq then
-        local dx2 = hrp.Position.X - myRoot.Position.X
-        local dy2 = hrp.Position.Y - myRoot.Position.Y
-        local dz2 = hrp.Position.Z - myRoot.Position.Z
-        local distSqNow = dx2*dx2 + dy2*dy2 + dz2*dz2
-        local grace = (State.detectionRange + 3) * (State.detectionRange + 3)
-        if distSqNow > grace then return end
-    end
-    
-    local soundPos, soundPart = getSoundWorldPosition(sound)
-    if not soundPart then return end
-    local model = soundPart and soundPart:FindFirstAncestorOfClass("Model") or nil
-    if not model then return end
-    local humanoid = model:FindFirstChildWhichIsA("Humanoid")
-    if not humanoid then return end
-    local plr = Players:GetPlayerFromCharacter(model)
-    if not plr or plr == lp then return end
-    
-    if State.facingCheckEnabled and not isFacing(myRoot, hrp) then 
-        DebugLog("🚫 Facing check falló, ignorando")
-        return 
-    end
-    
-    DebugLog("⏳ Esperando delay de block:", State.blockdelay)
-    task.wait(State.blockdelay)
-    
-    if mode == "Block" then
-        if cachedCooldown and cachedCooldown.Text == "" then 
-            DebugLog("🛡️ Bloqueando por sonido")
-            fireGuiBlock() 
-            if State.doubleblocktech == true then 
-                DebugLog("🔁 Double block tech activado")
-                fireGuiPunch() 
-            end
-        else 
-            DebugLog("⏳ Block en cooldown, ignorando")
-            return 
-        end
-    elseif mode == "Charge" then
-        if cachedChargeBtn and cachedChargeBtn:FindFirstChild("CooldownTime") and cachedChargeBtn.CooldownTime.Text == "" then 
-            DebugLog("⚡ Cargando por sonido")
-            fireGuiCharge() 
-            startChargeAimUntilChargeEnds(0.4) 
-        else 
-            return 
-        end
-    elseif mode == "Clone" then
-        if cachedCloneBtn and cachedCloneBtn:FindFirstChild("CooldownTime") and cachedCloneBtn.CooldownTime.Text == "" then 
-            DebugLog("👥 Clonando por sonido")
-            fireGuiClone() 
-            startChargeAimUntilChargeEnds(0.4) 
-        else 
-            return 
-        end
-    end
-    
-    lastLocalBlockTime = now
-    soundBlockedUntil[sound] = now + AUDIO_SOUND_THROTTLE
-end
-
-local function attemptBlockForSound(sound, idParam) return _attemptForSound(sound, idParam, "Block") end
-local function attemptChargeForSound(sound, idParam) return _attemptForSound(sound, idParam, "Charge") end
-local function attemptCloneForSound(sound, idParam) return _attemptForSound(sound, idParam, "Clone") end
-
-local function attemptBDParts(sound)
-    if not State.autoBlockAudioOn or not sound or not sound:IsA("Sound") or not sound.IsPlaying then return end
-    local id = extractNumericSoundId(sound)
-    
-    if not id or not autoBlockTriggerSounds[id] then 
-        return 
-    end
-    
-    DebugLog("🎯 HIT DETECTED (BD Parts) - Sound ID:", id)
-    
-    local t = tick()
-    if soundBlockedUntil[sound] and t < soundBlockedUntil[sound] then return end
-    
-    local myChar = lp.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    if not myRoot then return end
-    
-    local soundPos, soundPart = getSoundWorldPosition(sound)
-    if not soundPos or not soundPart then return end
-    
-    local char = getCharacterFromDescendant(soundPart)
-    local plr = char and Players:GetPlayerFromCharacter(char)
-    if not plr or plr == lp then return end
-    
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hrp then return end
-    
-    if State.antiFlickOn then
-        DebugLog("🔄 Anti-flick activado, generando partes")
-        local basePartSize = Vector3.new(5.5, 7.5, 8.5)
-        local partSize = basePartSize * (State.blockPartsSizeMultiplier or 1)
-        local count = math.max(1, State.antiFlickParts or 4)
-        local base = State.antiFlickBaseOffset or 2.5
-        local step = State.antiFlickOffsetStep or 0.2
-        local lifeTime = 0.2
-        
-        task.spawn(function()
-            local blocked = false
-            task.wait(State.antiFlickDelay or 0)
-            for i = 1, count do
-                if not hrp or not myRoot then break end
-                local dist = base + (i - 1) * step
-                local st = killerState[char] or { vel = hrp.Velocity or Vector3.new(), angVel = 0 }
-                local vel = st.vel or hrp.Velocity or Vector3.new()
-                local forwardSpeed = vel:Dot(hrp.CFrame.LookVector)
-                local lateralSpeed = vel:Dot(hrp.CFrame.RightVector)
-                local pStrength = (type(State.predictionStrength) == "number") and State.predictionStrength or 1
-                local pTurn = (type(State.predictionTurnStrength) == "number") and State.predictionTurnStrength or 1
-                local forwardPredictRaw = forwardSpeed * PRED_SECONDS_FORWARD * pStrength
-                local lateralPredictRaw = lateralSpeed * PRED_SECONDS_LATERAL * pStrength
-                local turnLateralRaw = st.angVel * ANG_TURN_MULTIPLIER * pTurn
-                local forwardClamp = PRED_MAX_FORWARD * pStrength
-                local lateralClamp = PRED_MAX_LATERAL * pStrength
-                local turnClamp = PRED_MAX_LATERAL * pTurn
-                local forwardPredict = math.clamp(forwardPredictRaw, -forwardClamp, forwardClamp)
-                local lateralPredict = math.clamp(lateralPredictRaw, -lateralClamp, lateralClamp)
-                local turnLateral = math.clamp(turnLateralRaw, -turnClamp, turnClamp)
-                local forwardDist = dist + forwardPredict
-                local spawnPos = hrp.Position + hrp.CFrame.LookVector * forwardDist + hrp.CFrame.RightVector * (lateralPredict + turnLateral)
-                
-                local part = Instance.new("Part")
-                part.Name = "AntiFlickZone"
-                part.Size = partSize
-                part.Transparency = 0.45
-                part.Anchored = true
-                part.CanCollide = false
-                part.CFrame = CFrame.new(spawnPos, hrp.Position)
-                part.BrickColor = BrickColor.new("Bright blue")
-                part.Parent = workspace
-                Debris:AddItem(part, lifeTime)
-                
-                if isPointInsidePart(part, myRoot.Position) then
-                    blocked = true
-                else
-                    local touching = {}
-                    pcall(function() touching = myRoot:GetTouchingParts() end)
-                    for _, p in ipairs(touching) do if p == part then blocked = true break end end
-                end
-                
-                if blocked then
-                    DebugLog("🛡️ Bloqueando por parte de anti-flick")
-                    if not (State.facingCheckEnabled and not isFacing(myRoot, hrp)) then
-                        if State.autoblocktype == "Block" then 
-                            fireGuiBlock()
-                        elseif State.autoblocktype == "Charge" then 
-                            fireGuiCharge()
-                        elseif State.autoblocktype == "7n7 Clone" then 
-                            fireGuiClone() 
-                        end
-                        soundBlockedUntil[sound] = t + 1.2
-                    end
-                    break
-                end
-                if State.stagger and State.stagger > 0 then task.wait(State.stagger) else task.wait(0) end
-            end
-        end)
-    end
-end
-
-local function hookSound(sound)
-    if not sound or not sound:IsA("Sound") or soundHooks[sound] then return end
-    local preId = extractNumericSoundId(sound)
-    if preId and autoBlockTriggerSounds[preId] then
-        DebugLog("🔊 Sound hookeado con ID:", preId)
-    end
-    
-    soundHooks[sound] = { id = preId, hrp = nil, char = nil }
-    
-    local function handleAttempt(snd, id)
-        if not State.autoBlockAudioOn then return end
-        if not State.antiFlickOn then
-            local at = State.autoblocktype
-            if at == "Block" then attemptBlockForSound(snd, id)
-            elseif at == "Charge" then attemptChargeForSound(snd, id)
-            elseif at == "7n7 Clone" then attemptCloneForSound(snd, id) end
-        else
-            attemptBDParts(snd, id)
-        end
-    end
-    
-    local playedConn = sound.Played:Connect(function() handleAttempt(sound, preId) end)
-    local propConn = sound:GetPropertyChangedSignal("IsPlaying"):Connect(function() if sound.IsPlaying then handleAttempt(sound, preId) end end)
-    local destroyConn
-    destroyConn = sound.Destroying:Connect(function()
-        if playedConn and playedConn.Connected then playedConn:Disconnect() end
-        if propConn and propConn.Connected then propConn:Disconnect() end
-        if destroyConn and destroyConn.Connected then destroyConn:Disconnect() end
-        soundHooks[sound] = nil
-        soundBlockedUntil[sound] = nil
-    end)
-    soundHooks[sound].playedConn = playedConn
-    soundHooks[sound].propConn = propConn
-    soundHooks[sound].destroyConn = destroyConn
-    if sound.IsPlaying then handleAttempt(sound, preId) end
-end
-
-local function getKillerHRP(killerModel)
-    if not killerModel then return nil end
-    if killerModel:FindFirstChild("HumanoidRootPart") then return killerModel:FindFirstChild("HumanoidRootPart") end
-    if killerModel.PrimaryPart then return killerModel.PrimaryPart end
-    return killerModel:FindFirstChildWhichIsA("BasePart", true)
-end
-
-local function beginDragIntoKiller(killerModel)
-    if _hitboxDraggingDebounce or not killerModel or not killerModel.Parent then return end
-    local char = lp and lp.Character
-    if not char then return end
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    local humanoid = char:FindFirstChildOfClass("Humanoid")
-    if not hrp or not humanoid then return end
-    local targetHRP = getKillerHRP(killerModel)
-    if not targetHRP then return end
-    
-    _hitboxDraggingDebounce = true
-    DebugLog("🔄 Iniciando drag hacia killer:", killerModel.Name)
-    
-    local oldWalk = humanoid.WalkSpeed
-    local oldJump = humanoid.JumpPower
-    local oldPlatformStand = humanoid.PlatformStand
-    humanoid.WalkSpeed = 0
-    humanoid.JumpPower = 0
-    humanoid.PlatformStand = false
-    
-    local bv = Instance.new("BodyVelocity")
-    bv.MaxForce = Vector3.new(1e5, 0, 1e5)
-    bv.Velocity = Vector3.new(0,0,0)
-    bv.Parent = hrp
-    
-    local conn
-    conn = RunService.Heartbeat:Connect(function(dt)
-        if not _hitboxDraggingDebounce then
-            conn:Disconnect()
-            if bv and bv.Parent then pcall(function() bv:Destroy() end) end
-            humanoid.WalkSpeed = oldWalk
-            humanoid.JumpPower = oldJump
-            humanoid.PlatformStand = oldPlatformStand
-            return
-        end
-        if not (char and char.Parent) or not (killerModel and killerModel.Parent) then _hitboxDraggingDebounce = false return end
-        targetHRP = getKillerHRP(killerModel)
-        if not targetHRP then _hitboxDraggingDebounce = false return end
-        local toTarget = (targetHRP.Position - hrp.Position)
-        local dist = toTarget.Magnitude
-        local horiz = Vector3.new(toTarget.X, 0, toTarget.Z)
-        if horiz.Magnitude > 0.01 then
-            local dir = horiz.Unit
-            bv.Velocity = Vector3.new(dir.X * State.Dspeed, bv.Velocity.Y, dir.Z * State.Dspeed)
-        else
-            bv.Velocity = Vector3.new(0, bv.Velocity.Y, 0)
-        end
-        if dist <= 2.0 then _hitboxDraggingDebounce = false end
-    end)
-    
-    task.delay(0.4, function() if _hitboxDraggingDebounce then _hitboxDraggingDebounce = false end end)
-end
-
-local function playCustomChargeWithAutoStop(animId)
-    local char = lp.Character
-    if not char then return end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    local hrp = char:FindFirstChild("HumanoidRootPart")
-    if not hum or not hrp then return end
-    local animator = hum:FindFirstChildOfClass("Animator") or Instance.new("Animator", hum)
-    local anim = Instance.new("Animation")
-    anim.AnimationId = "rbxassetid://" .. tostring(animId)
-    local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
-    if not ok or not track then return end
-    track:Play()
-    local stopped = false
-    local touchConn
-    local function stopTrack()
-        if stopped then return end
-        stopped = true
-        pcall(function() track:Stop() end)
-        if touchConn and touchConn.Connected then pcall(function() touchConn:Disconnect() end) end
-    end
-    touchConn = hrp.Touched:Connect(function(part)
-        if stopped or not part or part:IsDescendantOf(char) then return end
-        stopTrack()
-    end)
-    task.spawn(function()
-        local start = tick()
-        while not stopped and (tick() - start) < 4 do task.wait(0.05) end
-        if not stopped then stopTrack() end
-    end)
-    pcall(function() if track.Stopped then track.Stopped:Connect(stopTrack) end end)
-end
-
-function AutoBlock.SetDetectionRange(val)
-    State.detectionRange = val
-    detectionRangeSq = val * val
-    DebugLog("Detection range actualizado a:", val)
-end
-
-function AutoBlock.SetFacingVisual(val)
-    State.facingVisualOn = val
-    refreshFacingVisuals()
-    DebugLog("Facing visual actualizado a:", val)
-end
-
-function AutoBlock.SetDetectionRangeVisual(val)
-    State.killerCirclesVisible = val
-    refreshKillerCircles()
-    DebugLog("Killer circles visible actualizado a:", val)
-end
-
-function AutoBlock.SetESP(val)
-    State.espEnabled = val
-    refreshESP()
-    DebugLog("ESP actualizado a:", val)
-end
-
-function AutoBlock.SetAutoAdjustDBTFBPS(val)
-    State.autoAdjustDBTFBPS = val
-    if val then
-        _savedManualAntiFlickDelay = State.antiFlickDelay or 0
-        doImmediateUpdate()
-    else
-        State.antiFlickDelay = _savedManualAntiFlickDelay
-    end
-    DebugLog("Auto adjust DBTFBPS actualizado a:", val)
-end
-
-function AutoBlock.SetControlCharge(val)
-    State.controlChargeEnabled = val
-    if _G.ControlCharge_SetEnabled then pcall(_G.ControlCharge_SetEnabled, val)
-    else _G.ControlCharge_WantedEnabled = val end
-    DebugLog("Control charge actualizado a:", val)
-end
-
-function AutoBlock.LoadFakeBlock()
-    pcall(function()
-        local fakeGui = PlayerGui:FindFirstChild("FakeBlockGui")
-        if not fakeGui then
-            local success, result = pcall(function() return loadstring(game:HttpGet("https://raw.githubusercontent.com/skibidi399/Auto-block-script/refs/heads/main/fakeblock"))() end)
-            if not success then warn("Failed to load Fake Block GUI:", result) end
-        else fakeGui.Enabled = true end
-        DebugLog("Fake block cargado")
-    end)
-end
-
-function AutoBlock.RunInfiniteYield()
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
-    DebugLog("Infinite Yield cargado")
-end
-
-function AutoBlock.LoadC00lGui()
-    loadstring(game:HttpGet("https://rawscripts.net/raw/Forsaken-c00lgui-v15-ESP-EDITABLE-STAMINA-41624"))()
-    DebugLog("C00l Gui cargado")
-end
-
-function AutoBlock.RemoveSlowness()
-    pcall(function() game:GetService("ReplicatedStorage").Modules.StatusEffects.Slowness:Destroy() end)
-    DebugLog("Slowness removido")
-end
-
-function AutoBlock.KickPlayer()
-    lp:Kick("u got banned from roblxo permandnenly very real not fake trust %100")
-    DebugLog("Jugador expulsado")
-end
-
-function AutoBlock.FakeLagTech()
-    pcall(function()
-        local char = lp.Character or lp.CharacterAdded:Wait()
-        local humanoid = char and char:FindFirstChildOfClass("Humanoid")
-        if not humanoid then return end
-        local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-        for _, t in ipairs(animator:GetPlayingAnimationTracks()) do
-            local id = tostring(t.Animation and t.Animation.AnimationId or ""):match("%d+")
-            if id == "136252471123500" then pcall(function() t:Stop() end) end
-        end
-        local anim = Instance.new("Animation")
-        anim.AnimationId = "rbxassetid://136252471123500"
-        local track = animator:LoadAnimation(anim)
-        track:Play()
-        DebugLog("Fake lag tech activado")
-    end)
-end
-
-function AutoBlock.Init()
-    if not (KillersFolder and testRemote) then refsReady.Event:Wait() end
-    
-    DebugLog("🚀 Iniciando AutoBlock")
-    
-    lp.CharacterAdded:Connect(function(char) 
-        task.wait(0.5) 
-        refreshAnimator() 
-        task.delay(0.5, refreshUIRefs)
-        DebugLog("Character añadido, UI refrescada")
-    end)
-    
-    refreshUIRefs()
-    
-    if cachedPlayerGui then
-        cachedPlayerGui.ChildAdded:Connect(function(child) 
-            if child.Name == "MainUI" then 
-                task.delay(0.02, refreshUIRefs)
-                DebugLog("MainUI detectado, UI refrescada")
-            end 
-        end)
-    end
-    
-    RunService.RenderStepped:Connect(function()
-        for killer, visual in pairs(facingVisuals) do
-            if not killer.Parent or not killer:FindFirstChild("HumanoidRootPart") then removeFacingVisual(killer)
-            else updateFacingVisual(killer, visual) end
-        end
-    end)
-    
-    KillersFolder.ChildAdded:Connect(function(killer)
-        DebugLog("👾 Nuevo killer detectado:", killer.Name)
-        if State.facingVisualOn then task.spawn(function() local hrp = killer:WaitForChild("HumanoidRootPart", 5) if hrp then addFacingVisual(killer) end end) end
-        if State.killerCirclesVisible then task.spawn(function() local hrp = killer:WaitForChild("HumanoidRootPart", 5) if hrp then addKillerCircle(killer) end end) end
-        if State.espEnabled then task.wait(0.1) addESP(killer) end
-        task.delay(0.05, doImmediateUpdate)
-    end)
-    
-    KillersFolder.ChildRemoved:Connect(function(killer)
-        DebugLog("👾 Killer removido:", killer.Name)
-        removeFacingVisual(killer)
-        removeKillerCircle(killer)
-        clearESP(killer)
-        task.delay(0.05, doImmediateUpdate)
-    end)
-    
-    RunService.RenderStepped:Connect(function()
-        for killer, circle in pairs(detectionCircles) do
-            if circle and circle.Parent then circle.Radius = State.detectionRange end
-        end
-    end)
-    
-    RunService.Heartbeat:Connect(function(dt)
-        if not State.autoAdjustDBTFBPS then return end
-        adjustTicker = adjustTicker + dt
-        if adjustTicker < 0.15 then return end
-        adjustTicker = 0
-        applyDelayForKillerModel(getNearestKillerModel())
-    end)
-    
-    RunService.RenderStepped:Connect(function()
-        if not State.controlChargeEnabled then if controlChargeActive then stopOverride() end return end
-        local hum = getHumanoid()
-        if not hum then if controlChargeActive then stopOverride() end return end
-        local isCharging = detectChargeAnimation()
-        if isCharging then if not controlChargeActive then startOverride() end
-        else if controlChargeActive then stopOverride() end end
-    end)
-    
-    RunService.RenderStepped:Connect(function()
-        if not State.espEnabled then return end
-        local char = lp.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if not hrp then return end
-        for _, killer in pairs(KillersFolder:GetChildren()) do
-            local billboard = killer:FindFirstChild("ESP_Billboard")
-            if billboard and billboard:FindFirstChild("ESP_Text") and killer:FindFirstChild("HumanoidRootPart") then
-                local dist = (killer.HumanoidRootPart.Position - hrp.Position).Magnitude
-                billboard.ESP_Text.Text = string.format("%s\n[%d]", killer.Name, dist)
-            end
-        end
-    end)
-    
-    RunService.RenderStepped:Connect(function(dt)
-        if dt <= 0 then return end
-        for _, killer in ipairs(KillersFolder:GetChildren()) do
-            if killer and killer.Parent then
-                local hrp = killer:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    local st = killerState[killer] or { prevPos = hrp.Position, prevLook = hrp.CFrame.LookVector, vel = Vector3.new(), angVel = 0 }
-                    local newVel = (hrp.Position - st.prevPos) / math.max(dt, 1e-6)
-                    st.vel = st.vel and st.vel:Lerp(newVel, SMOOTHING_LERP) or newVel
-                    local prevLook = st.prevLook or hrp.CFrame.LookVector
-                    local look = hrp.CFrame.LookVector
-                    local dot = math.clamp(prevLook:Dot(look), -1, 1)
-                    local angle = math.acos(dot)
-                    local crossY = prevLook:Cross(look).Y
-                    local angSign = (crossY >= 0) and 1 or -1
-                    local newAngVel = (angle / math.max(dt, 1e-6)) * angSign
-                    st.angVel = (st.angVel * (1 - SMOOTHING_LERP)) + (newAngVel * SMOOTHING_LERP)
-                    st.prevPos = hrp.Position
-                    st.prevLook = look
-                    killerState[killer] = st
-                end
-            end
-        end
-    end)
-    
-    RunService.RenderStepped:Connect(function()
-        if not State.hitboxDraggingTech then return end
-        if not cachedAnimator then refreshAnimator() end
-        local animator = cachedAnimator
-        if not animator then return end
-        for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-            local ok, animId = pcall(function() local a = track.Animation return a and tostring(a.AnimationId):match("%d+") end)
-            if ok and animId and table.find(blockAnimIds, animId) then
-                local timePos = 0
-                pcall(function() timePos = track.TimePosition or 0 end)
-                if timePos <= 0.12 then
-                    local nearest = getNearestKillerModel()
-                    if nearest then
-                        task.wait(State.Ddelay)
-                        task.spawn(function() beginDragIntoKiller(nearest) end)
-                        startChargeAimUntilChargeEnds(0.4)
-                    end
-                end
-            end
-        end
-    end)
-    
-    task.spawn(function()
-        while true do
-            RunService.Heartbeat:Wait()
-            if not (State.hitboxDraggingTech and State.antiFlickOn) then task.wait(0.15) continue end
-            local char = lp.Character
-            local myRoot = char and char:FindFirstChild("HumanoidRootPart")
-            if not myRoot then task.wait(0.15) continue end
-            local found = nil
-            for _, part in ipairs(workspace:GetDescendants()) do
-                if not part:IsA("BasePart") or part.Name ~= "AntiFlickZone" then continue end
-                if (part.Position - myRoot.Position).Magnitude <= HITBOX_DETECT_RADIUS then found = part break end
-            end
-            if found and not _hitboxDraggingDebounce then
-                local nearest = getNearestKillerModel()
-                if nearest then
-                    task.wait(State.Ddelay)
-                    task.spawn(function() beginDragIntoKiller(nearest) end)
-                    startChargeAimUntilChargeEnds(0.4)
-                end
-            end
-            task.wait(0.12)
-        end
-    end)
-    
-    task.spawn(function()
-        while true do
-            RunService.Heartbeat:Wait()
-            local char = lp.Character
-            if not char then continue end
-            local humanoid = char:FindFirstChildOfClass("Humanoid")
-            local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
-            if not animator then continue end
-            for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                local animId = tostring(track.Animation.AnimationId):match("%d+")
-                if State.customBlockEnabled and State.customBlockAnimId ~= "" and table.find(blockAnimIds, animId) then
-                    if animId == tostring(State.customBlockAnimId) then continue end
-                    if tick() - lastReplaceTime.block >= 3 then
-                        lastReplaceTime.block = tick()
-                        track:Stop()
-                        local newAnim = Instance.new("Animation")
-                        newAnim.AnimationId = "rbxassetid://" .. State.customBlockAnimId
-                        local newTrack = animator:LoadAnimation(newAnim)
-                        newTrack:Play()
-                        task.delay(State.customblockdelay, function() pcall(function() if newTrack and newTrack.IsPlaying then newTrack:Stop() end end) end)
-                        break
-                    end
-                end
-                if State.customPunchEnabled and State.customPunchAnimId ~= "" and table.find(punchAnimIds, animId) then
-                    if animId == tostring(State.customPunchAnimId) then continue end
-                    if tick() - lastReplaceTime.punch >= 3 then
-                        lastReplaceTime.punch = tick()
-                        track:Stop()
-                        local newAnim = Instance.new("Animation")
-                        newAnim.AnimationId = "rbxassetid://" .. State.customPunchAnimId
-                        local newTrack = animator:LoadAnimation(newAnim)
-                        newTrack:Play()
-                        task.delay(State.custompunchdelay, function() pcall(function() if newTrack and newTrack.IsPlaying then newTrack:Stop() end end) end)
-                        break
-                    end
-                end
-                if State.customChargeEnabled and State.customChargeAnimId ~= "" and table.find(chargeAnimIds, animId) then
-                    if animId == tostring(State.customChargeAnimId) then continue end
-                    if tick() - lastReplaceTime.charge >= 3 then
-                        lastReplaceTime.charge = tick()
-                        track:Stop()
-                        playCustomChargeWithAutoStop(State.customChargeAnimId)
-                        break
-                    end
-                end
-            end
-        end
-    end)
-    
-    RunService.RenderStepped:Connect(function()
-        local gui = PlayerGui:FindFirstChild("MainUI")
-        local punchBtn = gui and gui:FindFirstChild("AbilityContainer") and gui.AbilityContainer:FindFirstChild("Punch")
-        local charges = punchBtn and punchBtn:FindFirstChild("Charges")
-        local blockBtn = gui and gui:FindFirstChild("AbilityContainer") and gui.AbilityContainer:FindFirstChild("Block")
-        local cooldown = blockBtn and blockBtn:FindFirstChild("CooldownTime")
-        local myChar = lp.Character
-        if not myChar then return end
-        local myRoot = myChar:FindFirstChild("HumanoidRootPart")
-        local Humanoid = myChar:FindFirstChildOfClass("Humanoid")
-        
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= lp and plr.Character then
-                local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-                local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-                local animTracks = hum and hum:FindFirstChildOfClass("Animator") and hum:FindFirstChildOfClass("Animator"):GetPlayingAnimationTracks()
-                if hrp and myRoot and (hrp.Position - myRoot.Position).Magnitude <= State.detectionRange then
-                    for _, track in ipairs(animTracks or {}) do
-                        local id = tostring(track.Animation.AnimationId):match("%d+")
-                        if table.find(autoBlockTriggerAnims, id) then
-                            DebugLog("🎯 HIT DETECTED - Animación válida:", id)
-                            if State.autoBlockOn and (hrp.Position - myRoot.Position).Magnitude <= State.detectionRange then
-                                if isFacing(myRoot, hrp) then
-                                    if cooldown and cooldown.Text == "" then 
-                                        DebugLog("🛡️ Bloqueando por animación")
-                                        fireGuiBlock() 
-                                    end
-                                    if State.doubleblocktech == true and charges and charges.Text == "1" then 
-                                        DebugLog("🔁 Double block tech por animación")
-                                        fireGuiPunch() 
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        
-        if State.predictiveBlockOn and tick() > predictiveCooldown then
-            local myHRP = myChar and myChar:FindFirstChild("HumanoidRootPart")
-            local myHum = myChar and myChar:FindFirstChild("Humanoid")
-            if myHRP and myHum then
-                local killerInRange = false
-                for _, killer in ipairs(KillersFolder:GetChildren()) do
-                    local hrp = killer:FindFirstChild("HumanoidRootPart")
-                    if hrp and (myHRP.Position - hrp.Position).Magnitude <= State.detectionRange then killerInRange = true break end
-                end
-                if killerInRange then
-                    if not killerInRangeSince then killerInRangeSince = tick()
-                    elseif tick() - killerInRangeSince >= State.edgeKillerDelay then
-                        DebugLog("🛡️ Block predictivo activado")
-                        fireGuiBlock()
-                        predictiveCooldown = tick() + 2
-                        killerInRangeSince = nil
-                    end
-                else killerInRangeSince = nil end
-            end
-        end
-        
-        if State.autoPunchOn then
-            if charges and charges.Text == "1" then
-                for _, name in ipairs(killerNames) do
-                    local killer = KillersFolder:FindFirstChild(name)
-                    if killer and killer:FindFirstChild("HumanoidRootPart") then
-                        local root = killer.HumanoidRootPart
-                        if root and myRoot and (root.Position - myRoot.Position).Magnitude <= 10 then
-                            DebugLog("👊 Auto punch activado para:", name)
-                            fireGuiPunch()
-                            if State.flingPunchOn then
-                                State.hiddenfling = true
-                                local targetHRP = root
-                                task.spawn(function()
-                                    local start = tick()
-                                    while tick() - start < 1 do
-                                        if lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") and targetHRP and targetHRP.Parent then
-                                            local frontPos = targetHRP.Position + (targetHRP.CFrame.LookVector * 2)
-                                            lp.Character.HumanoidRootPart.CFrame = CFrame.new(frontPos, targetHRP.Position)
-                                        end
-                                        task.wait()
-                                    end
-                                    State.hiddenfling = false
-                                end)
-                            end
-                            if State.customPunchEnabled and State.customPunchAnimId ~= "" then playCustomAnim(State.customPunchAnimId, true) end
-                            break
-                        end
-                    end
-                end
-            end
-        end
-    end)
-    
-    local currentPlayingPunch = {}
-    if cachedAnimator then
-        local ok, tracks = pcall(function() return cachedAnimator:GetPlayingAnimationTracks() end)
-        if ok and tracks then
-            for _, track in ipairs(tracks) do
-                local okId, animId = pcall(function() return tostring(track.Animation and track.Animation.AnimationId or ""):match("%d+") end)
-                if okId and animId and table.find(punchAnimIds, animId) then
-                    currentPlayingPunch[animId] = true
-                    if not _punchPrevPlaying[animId] then
-                        if State.messageWhenAutoPunchOn and State.messageWhenAutoPunch and tostring(State.messageWhenAutoPunch):match("%S") and (tick() - _lastPunchMessageTime) > MESSAGE_PUNCH_COOLDOWN then
-                            pcall(function() sendChatMessage(State.messageWhenAutoPunch) end)
-                            _lastPunchMessageTime = tick()
-                        end
-                    end
-                end
-            end
-        end
-    end
-    _punchPrevPlaying = currentPlayingPunch
-    
-    local currentPlayingBlock = {}
-    if cachedAnimator then
-        local ok, tracks = pcall(function() return cachedAnimator:GetPlayingAnimationTracks() end)
-        if ok and tracks then
-            for _, track in ipairs(tracks) do
-                local okId, animId = pcall(function() return tostring(track.Animation and track.Animation.AnimationId or ""):match("%d+") end)
-                if okId and animId and table.find(blockAnimIds, animId) then
-                    currentPlayingBlock[animId] = true
-                    if not _blockPrevPlaying[animId] then
-                        if State.messageWhenAutoBlockOn and State.messageWhenAutoBlock and tostring(State.messageWhenAutoBlock):match("%S") and (tick() - _lastBlockMessageTime) > MESSAGE_BLOCK_COOLDOWN then
-                            pcall(function() sendChatMessage(State.messageWhenAutoBlock) end)
-                            _lastBlockMessageTime = tick()
-                        end
-                    end
-                end
-            end
-        end
-    end
-    _blockPrevPlaying = currentPlayingBlock
-    
-    if State.aimPunch then
-        if not cachedAnimator then refreshAnimator() end
-        local animator = cachedAnimator
-        if animator and myRoot and myChar then
-            for _, name in ipairs(killerNames) do
-                local killer = KillersFolder:FindFirstChild(name)
-                if killer and killer:FindFirstChild("HumanoidRootPart") then
-                    local root = killer.HumanoidRootPart
-                    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-                        local animId = tostring(track.Animation.AnimationId):match("%d+")
-                        if table.find(punchAnimIds, animId) then
-                            local last = lastAimTrigger[track]
-                            if last and tick() - last < AIM_COOLDOWN then continue end
-                            local timePos = 0
-                            pcall(function() timePos = track.TimePosition or 0 end)
-                            if timePos <= 0.1 then
-                                lastAimTrigger[track] = tick()
-                                local humanoid = myChar:FindFirstChild("Humanoid")
-                                if humanoid then humanoid.AutoRotate = false end
-                                task.spawn(function()
-                                    local start = tick()
-                                    while tick() - start < AIM_WINDOW do
-                                        if myRoot and root and root.Parent then
-                                            local predictedPos = root.Position + (root.CFrame.LookVector * State.predictionValue)
-                                            myRoot.CFrame = CFrame.lookAt(myRoot.Position, predictedPos)
-                                        end
-                                        task.wait()
-                                    end
-                                    if humanoid then humanoid.AutoRotate = true end
-                                    task.delay(AIM_COOLDOWN - AIM_WINDOW, function() lastAimTrigger[track] = nil end)
-                                end)
-                            end
-                        end
-                    end
-                end
-            end
-        end
-    end
-    
-    for _, desc in ipairs(KillersFolder:GetDescendants()) do 
-        if desc:IsA("Sound") then hookSound(desc) end 
-    end
-    
-    KillersFolder.DescendantAdded:Connect(function(desc) 
-        if desc:IsA("Sound") then 
-            DebugLog("🔊 Nuevo sonido detectado")
-            hookSound(desc) 
-        end 
-    end)
-    
-    DebugLog("✅ AutoBlock inicializado correctamente")
-end
+print(string.format("[AutoBlock] v%d cargado", SCRIPT_VERSION))
+print("[AutoBlock] Esperando a que el personaje sea " .. REQUIRED_CHARACTER_NAME)
+print("[AutoBlock] Diagnóstico: ejecuta shared.__AutoBlock.Diagnose() para ver el estado")
 
 return AutoBlock

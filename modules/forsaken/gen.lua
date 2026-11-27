@@ -1,4 +1,46 @@
+-- ============================================================
+-- MÓDULO: GEN (Auto Flow Generator)
+-- ROUND LIFECYCLE: el patch del FlowGame se intenta al inicio de
+-- cada ronda (idempotente). La resolución de puzzles sigue
+-- controlada por genConfig.enabled dentro de HintSystem.solve.
+-- ============================================================
+local SCRIPT_VERSION = 2
+
+local sharedTable = (type(shared) == "table" and shared)
+	or (type(_G) == "table" and _G)
+	or nil
+
+-- Instancia única entre re-ejecuciones del script
+if sharedTable then
+	if sharedTable.__APTXGenVersion == SCRIPT_VERSION and sharedTable.__APTXGen then
+		return sharedTable.__APTXGen
+	end
+	if type(sharedTable.__APTXGenCleanup) == "function" then
+		pcall(sharedTable.__APTXGenCleanup)
+	end
+end
+
 local GenModule = {}
+
+local function getGameModule()
+	local env = (type(getgenv) == "function" and getgenv()) or nil
+	local g = env and env.APTXGame
+	if not g and type(shared) == "table" then
+		g = shared.__APTXGame
+	end
+	if not g and type(_G) == "table" then
+		g = _G.APTXGame
+	end
+	if type(g) == "table"
+		and type(g.OnRoundReady) == "table"
+		and type(g.OnEnd) == "table"
+	then
+		return g
+	end
+	return nil
+end
+
+local Game = getGameModule()
 
 local genConfig = {
     enabled = false,
@@ -67,7 +109,7 @@ local function countNeighbors(byKey, row, col)
 
     for _, d in dirs do
         if byKey[coordKey(row + d[1], col + d[2])] then
-            count += 1
+            count  = count  + 1
         end
     end
 
@@ -125,7 +167,7 @@ local function orderPath(path, endpoints)
     local remainingCount = 0
 
     for _ in remaining do
-        remainingCount += 1
+        remainingCount  = remainingCount  + 1
     end
 
     local ordered = { start }
@@ -152,37 +194,27 @@ local function orderPath(path, endpoints)
 
         ordered[#ordered + 1] = nextNode
         remaining[nextKey] = nil
-        remainingCount -= 1
+        remainingCount  = remainingCount  - 1
         current = nextNode
     end
 
     return ordered
 end
 
+-- ✅ CORREÇÃO APLICADA AQUI (evita o erro "invalid argument #1 to 'ipairs'")
 local function resetSolverState(puzzle)
-    if type(puzzle.paths) == "table" then
-        if type(puzzle._genColors) == "table" then
-            for _, colorIndex in puzzle._genColors do
-                puzzle.paths[colorIndex] = nil
-            end
-        else
-            table.clear(puzzle.paths)
+    -- Inicializa os caminhos com tabelas vazias para evitar que o jogo trave no updateGui
+    if type(puzzle.Solution) == "table" then
+        puzzle.paths = {}
+        for i = 1, #puzzle.Solution do
+            puzzle.paths[i] = {} -- Previne o erro ipairs(nil) no updateGui do jogo
         end
     else
         puzzle.paths = {}
     end
 
-    if type(puzzle.gridConnections) == "table" then
-        if type(puzzle._genKeys) == "table" then
-            for _, key in puzzle._genKeys do
-                puzzle.gridConnections[key] = nil
-            end
-        else
-            table.clear(puzzle.gridConnections)
-        end
-    else
-        puzzle.gridConnections = {}
-    end
+    -- Inicializa gridConnections com segurança
+    puzzle.gridConnections = {}
 
     puzzle._genColors = {}
     puzzle._genKeys = {}
@@ -373,7 +405,7 @@ local function unwrapNew(wrapper)
                     end
                 end
 
-                i += 1
+                i  = i  + 1
             end
         end)
 
@@ -481,23 +513,87 @@ local function attemptPatch()
     return true
 end
 
-local function patchFlowGame()
-    task.wait(3)
+-- ============================================================
+-- ROUND LIFECYCLE — el patch se intenta al inicio de cada ronda.
+-- Sin ciclo eterno de reintentos: si el FlowGameManager aún no
+-- existe a esa altura de la ronda, unos pocos intentos espaciados
+-- y listo. El patch es idempotente (_genPatched), así que en las
+-- siguientes rondas solo verifica.
+-- ============================================================
+local patchToken = 0
 
-    for _ = 1, 20 do
-        if attemptPatch() then
-            return true
+local function cancelPendingPatch()
+    patchToken = patchToken + 1
+end
+
+local function schedulePatch()
+    patchToken = patchToken + 1
+    local token = patchToken
+
+    -- delay corto de asentamiento: deja que los módulos del
+    -- servidor terminen de cargar al inicio de la ronda
+    task.delay(2, function()
+        for _ = 1, 5 do
+            if token ~= patchToken then
+                return
+            end
+            if attemptPatch() then
+                return
+            end
+            task.wait(5)
         end
+    end)
+end
 
-        task.wait(2)
+-- Re-suscribe las señales de game.lua si la instancia cambió
+-- (game.lua puede re-ejecutarse con versión nueva mientras este
+-- módulo sigue cacheado por su propio singleton).
+local gameConns = {}
+-- Centinela de binding: false = nunca suscrito. Distinto de nil
+-- para que la PRIMERA llamada siempre suscriba (bug anterior:
+-- comparaba contra Game, que ya estaba asignado en la carga,
+-- y nunca conectaba OnRoundReady/OnEnd).
+local boundGame = false
+
+local function disconnectGameConns()
+    for _, conn in ipairs(gameConns) do
+        pcall(function()
+            conn:Disconnect()
+        end)
+    end
+    table.clear(gameConns)
+end
+
+local function bindGameSignals()
+    local g = getGameModule()
+    if g == boundGame then
+        return
     end
 
-    return false
+    disconnectGameConns()
+    boundGame = g
+    Game = g
+
+    if Game then
+        gameConns[#gameConns + 1] = Game.OnRoundReady:Connect(schedulePatch)
+        gameConns[#gameConns + 1] = Game.OnEnd:Connect(cancelPendingPatch)
+    else
+        -- Fallback sin lifecycle (game.lua no cargó): un intento al cargar
+        schedulePatch()
+    end
 end
 
 function GenModule.State(enabled)
+    bindGameSignals()
+
     if enabled ~= nil then
+        local wasEnabled = genConfig.enabled
         genConfig.enabled = not not enabled
+
+        -- Activado a mitad de ronda: asegurar que el patch exista
+        if genConfig.enabled and not wasEnabled and Game and Game.IsRoundReady then
+            schedulePatch()
+        end
     end
 
     return genConfig.enabled
@@ -511,14 +607,56 @@ function GenModule.Speed(speed)
     return genConfig.speed
 end
 
-task.spawn(function()
-    local ok, result = pcall(patchFlowGame)
+-- Suscripción inicial al ciclo de ronda (idempotente)
+bindGameSignals()
 
-    if not ok then
-        logErr(result)
-    elseif result == false then
-        logErr("patch failed")
+-- Restaura FlowGame.new si este módulo lo parcheó. Se usa cuando el
+-- módulo deja de estar integrado (scripts/Forsaken.lua ya no lo carga),
+-- para que no quede un patch residual sobre el FlowGame.
+local function restorePatch()
+    local ok, ReplicatedStorage = pcall(function()
+        return game:GetService("ReplicatedStorage")
+    end)
+
+    if not ok or not ReplicatedStorage then
+        return false
     end
-end)
+
+    local Modules = ReplicatedStorage:FindFirstChild("Modules")
+    local Minigames = Modules and Modules:FindFirstChild("Minigames")
+    local FlowGameManager = Minigames and Minigames:FindFirstChild("FlowGameManager")
+    local FlowGameModule = FlowGameManager and FlowGameManager:FindFirstChild("FlowGame")
+
+    if not FlowGameModule then
+        return false
+    end
+
+    local requireOk, gameModule = pcall(require, FlowGameModule)
+    if not requireOk or type(gameModule) ~= "table" then
+        return false
+    end
+
+    local original = gameModule._genOriginal
+    if type(original) == "function" and gameModule.new ~= original then
+        gameModule.new = original
+    end
+
+    gameModule._genPatched = nil
+    gameModule._genOriginal = nil
+
+    return true
+end
+
+local function cleanupAll()
+    cancelPendingPatch()
+    disconnectGameConns()
+    restorePatch()
+end
+
+if sharedTable then
+    sharedTable.__APTXGen = GenModule
+    sharedTable.__APTXGenVersion = SCRIPT_VERSION
+    sharedTable.__APTXGenCleanup = cleanupAll
+end
 
 return GenModule
