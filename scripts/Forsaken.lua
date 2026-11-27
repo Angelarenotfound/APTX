@@ -71,7 +71,7 @@ print("════════════════════════�
 print("  LOADING APTX FORSAKEN MODULES")
 print("═══════════════════════════════════════════")
 
-local BASE_URL = "https://cdn.xerion.cloud/files/APTX"
+local BASE_URL = "https://raw.githubusercontent.com/Angelarenotfound/APTX/refs/heads/main/scripts"
 local CFG_OPTS = { folder = "APTX", file = "forsaken.json", autoSave = true }
 
 APTX = loadModule(BASE_URL .. "/main.lua")
