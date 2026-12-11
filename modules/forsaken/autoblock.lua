@@ -1,4 +1,4 @@
-local SCRIPT_VERSION = 43
+local SCRIPT_VERSION = 44
 
 if shared then
 	if shared.__APTXAutoBlock and type(shared.__APTXAutoBlockCleanup) == "function" then
@@ -54,57 +54,57 @@ local BLOCK_RETRY_INTERVAL = 0.1
 local GUEST_POLL_INTERVAL = 0.25
 
 local rawAnimationIds = {
-    "18885909645",
-    "70371667919898",
-    "70785407091644",
-    "77375846492436",
-    "80640560792047",
-    "81299297965542",
-    "82113744478546",
-    "83829782357897",
-    "84549159308650",
-    "88451353906104",
-    "90620531468240",
-    "91509234639766",
-    "92231737384093",
-    "92567970681901",
-    "94895464960972",
-    "97167027849946",
-    "98456918873918",
-    "99135633258223",
-    "99824350842479",
-    "103806241180745",
-    "105458270463374",
-    "106538427162796",
-    "106860049270347",
-    "108196996477620",
-    "109230267448394",
-    "109572851772132",
-    "109667959938617",
-    "110978267403871",
-    "112366541922769",
-    "114126519127454",
-    "114266653674439",
-    "116050994905421",
-    "118298475669935",
-    "120950360130737",
-    "121293883585738",
-    "121858217776572",
-    "122709416391891",
-    "123172382755876",
-    "124705663396411",
-    "125403313786645",
-    "126171487400618",
-    "126681776859538",
-    "126830014841198",
-    "126896426760253",
-    "127245564598429",
-    "128557115409603",
-    "129976080405072",
-    "130845741894386",
-    "130958529065375",
-    "139113610178750",
-    "139835501033932",
+	"18885909645",
+	"70371667919898",
+	"70785407091644",
+	"77375846492436",
+	"80640560792047",
+	"81299297965542",
+	"82113744478546",
+	"83829782357897",
+	"84549159308650",
+	"88451353906104",
+	"90620531468240",
+	"91509234639766",
+	"92231737384093",
+	"92567970681901",
+	"94895464960972",
+	"97167027849946",
+	"98456918873918",
+	"99135633258223",
+	"99824350842479",
+	"103806241180745",
+	"105458270463374",
+	"106538427162796",
+	"106860049270347",
+	"108196996477620",
+	"109230267448394",
+	"109572851772132",
+	"109667959938617",
+	"110978267403871",
+	"112366541922769",
+	"114126519127454",
+	"114266653674439",
+	"116050994905421",
+	"118298475669935",
+	"120950360130737",
+	"121293883585738",
+	"121858217776572",
+	"122709416391891",
+	"123172382755876",
+	"124705663396411",
+	"125403313786645",
+	"126171487400618",
+	"126681776859538",
+	"126830014841198",
+	"126896426760253",
+	"127245564598429",
+	"128557115409603",
+	"129976080405072",
+	"130845741894386",
+	"130958529065375",
+	"139113610178750",
+	"139835501033932",
 }
 
 local animationIdSet = {}
@@ -144,8 +144,11 @@ local guestCharacterCached = nil
 local ownModelCache = nil
 local ownRootCache = nil
 
+local MAX_ANIMATOR_CONNS = 2
 local animatorConns = {}
 local animatorDestroyConns = {}
+local animatorConnCount = 0
+local animatorRefillPending = false
 local animatorWatcherConn = nil
 
 local lookState = {
@@ -289,14 +292,36 @@ local function resolvePlayerGuiPath(path)
 	return inst
 end
 
+local function asButton(inst)
+	if typeof(inst) ~= "Instance" or not inst.Parent then
+		return nil
+	end
+	local ok, isBtn = pcall(function()
+		return inst:IsA("GuiButton")
+	end)
+	if ok and isBtn then
+		return inst
+	end
+	local okInner, inner = pcall(function()
+		return inst:FindFirstChildWhichIsA("GuiButton", true)
+	end)
+	if okInner and inner and inner.Parent then
+		return inner
+	end
+	return nil
+end
+
 local function findBlockButton(silent)
 	if not silent then
 		log("BLOCK", "Buscando botón Block en ruta exacta: %s", BLOCK_PATH)
 	end
 
-	local ok, button = pcall(resolvePlayerGuiPath, BLOCK_PATH)
-	if ok and typeof(button) == "Instance" and button.Parent then
-		return button
+	local ok, resolved = pcall(resolvePlayerGuiPath, BLOCK_PATH)
+	if ok then
+		local button = asButton(resolved)
+		if button then
+			return button
+		end
 	end
 
 	local okContainer, container = pcall(resolvePlayerGuiPath, "PlayerGui.MainUI.AbilityContainer")
@@ -304,24 +329,43 @@ local function findBlockButton(silent)
 		local okFind, found = pcall(function()
 			return container:FindFirstChild(REQUIRED_BLOCK_BUTTON_NAME, true)
 		end)
-		if okFind and found and typeof(found) == "Instance" and found.Parent then
-			local okBtn, isButton = pcall(function()
-				return found:IsA("GuiButton")
-			end)
-			if okBtn and not isButton then
-				local okInner, inner = pcall(function()
-					return found:FindFirstChildWhichIsA("GuiButton", true)
-				end)
-				if okInner and inner then
-					found = inner
-				end
+		if okFind then
+			local button = asButton(found)
+			if button then
+				return button
 			end
-			return found
 		end
 	end
 
 	logError("button_not_found", "BLOCK", "Botón Block NO encontrado en %s ni en AbilityContainer", BLOCK_PATH)
 	return nil
+end
+
+local function parseCooldownNumber(value)
+	if typeof(value) == "number" then
+		return value
+	end
+	if typeof(value) ~= "string" then
+		return 0
+	end
+	local num = value:match("%d+%.?%d*")
+	return tonumber(num) or 0
+end
+
+local function parseCooldownInstance(inst)
+	if not inst then
+		return 0
+	end
+	if inst:IsA("NumberValue") or inst:IsA("IntValue") or inst:IsA("FloatValue") then
+		return inst.Value
+	end
+	if inst:IsA("StringValue") then
+		return parseCooldownNumber(inst.Value)
+	end
+	if inst:IsA("TextLabel") or inst:IsA("TextBox") or inst:IsA("TextButton") then
+		return parseCooldownNumber(inst.Text)
+	end
+	return 0
 end
 
 local function clearCooldownConns()
@@ -452,33 +496,6 @@ local function ensureBlockButtonAsync()
 			task.wait(BLOCK_RETRY_INTERVAL)
 		end
 	end)
-end
-
-local function parseCooldownNumber(value)
-	if typeof(value) == "number" then
-		return value
-	end
-	if typeof(value) ~= "string" then
-		return 0
-	end
-	local num = value:match("%d+%.?%d*")
-	return tonumber(num) or 0
-end
-
-function parseCooldownInstance(inst)
-	if not inst then
-		return 0
-	end
-	if inst:IsA("NumberValue") or inst:IsA("IntValue") or inst:IsA("FloatValue") then
-		return inst.Value
-	end
-	if inst:IsA("StringValue") then
-		return parseCooldownNumber(inst.Value)
-	end
-	if inst:IsA("TextLabel") or inst:IsA("TextBox") or inst:IsA("TextButton") then
-		return parseCooldownNumber(inst.Text)
-	end
-	return 0
 end
 
 function AutoBlock.GetCooldown(button)
@@ -669,12 +686,15 @@ local function invalidateOwnCache()
 end
 
 local function isGuestCharacter()
-	if guestCharacterCached ~= nil then
-		return guestCharacterCached
+	if guestCharacterCached == true then
+		return true
 	end
 	local ok, name = pcall(GetChar)
-	guestCharacterCached = (ok and name == REQUIRED_CHARACTER_NAME) or false
-	return guestCharacterCached
+	local result = ok and name == REQUIRED_CHARACTER_NAME
+	if result then
+		guestCharacterCached = true
+	end
+	return result
 end
 
 local function isInRange(targetCharacter)
@@ -987,13 +1007,6 @@ local function onAnimationPlayed(track, animator)
 		return
 	end
 
-	local killersAlive = getAliveKillerCharacters()
-	local multipleKillers = #killersAlive > 1
-
-	if multipleKillers then
-		lookAtKiller(character)
-	end
-
 	if not isBlockReady() then
 		logBlock("HIT", "Killer=%s anim=%s → SKIP (block en cooldown)", character.Name, animationId)
 		return
@@ -1001,9 +1014,7 @@ local function onAnimationPlayed(track, animator)
 
 	logBlock("HIT", "Killer=%s anim=%s → intentando bloqueo", character.Name, animationId)
 
-	if not multipleKillers then
-		lookAtKiller(character)
-	end
+	lookAtKiller(character)
 
 	local pressed = pressBlock()
 
@@ -1014,16 +1025,24 @@ local function onAnimationPlayed(track, animator)
 	end
 end
 
+local refillAnimators
+
 local function removeAnimatorConnections(animator)
+	local freed = false
 	local conn = animatorConns[animator]
 	if conn then
 		pcall(function() conn:Disconnect() end)
 		animatorConns[animator] = nil
+		animatorConnCount = animatorConnCount - 1
+		freed = true
 	end
 	local destroyConn = animatorDestroyConns[animator]
 	if destroyConn then
 		pcall(function() destroyConn:Disconnect() end)
 		animatorDestroyConns[animator] = nil
+	end
+	if freed and scriptActive and guestActive and animatorConnCount < MAX_ANIMATOR_CONNS then
+		refillAnimators()
 	end
 end
 
@@ -1031,11 +1050,23 @@ local function onAnimatorAdded(animator)
 	if animatorConns[animator] then
 		return
 	end
+	if animatorConnCount >= MAX_ANIMATOR_CONNS then
+		return
+	end
 	if not isAlive(animator) then
 		return
 	end
 	if not animator:IsA("Animator") then
 		return
+	end
+
+	local character = getCharacterFromAnimator(animator)
+	if character then
+		for other in pairs(animatorConns) do
+			if getCharacterFromAnimator(other) == character then
+				return
+			end
+		end
 	end
 
 	local conn
@@ -1053,6 +1084,7 @@ local function onAnimatorAdded(animator)
 	end
 
 	animatorConns[animator] = conn
+	animatorConnCount = animatorConnCount + 1
 	log("ANIM", "Conectado: %s", animator:GetFullName())
 
 	pcall(function()
@@ -1080,6 +1112,26 @@ local function scanForAnimators(root)
 			onAnimatorAdded(instance)
 		end
 	end
+end
+
+function refillAnimators()
+	if animatorRefillPending then
+		return
+	end
+	animatorRefillPending = true
+	task.defer(function()
+		animatorRefillPending = false
+		if not scriptActive or not guestActive then
+			return
+		end
+		if animatorConnCount >= MAX_ANIMATOR_CONNS then
+			return
+		end
+		local killers = getKillersFolder()
+		if killers then
+			scanForAnimators(killers)
+		end
+	end)
 end
 
 local function setupAnimatorWatcher()
@@ -1289,11 +1341,7 @@ function AutoBlock.Diagnose()
 		print("  Signal: FALTANTE")
 	end
 
-	local animatorCount = 0
-	for _ in pairs(animatorConns) do
-		animatorCount = animatorCount + 1
-	end
-	print(string.format("Animators conectados: %d", animatorCount))
+	print(string.format("Animators conectados: %d/%d", animatorConnCount, MAX_ANIMATOR_CONNS))
 
 	local killers = getKillersFolder()
 	if killers then
@@ -1357,11 +1405,23 @@ local function bindGameSignals()
 	end
 end
 
+local function startGameWatcher()
+	task.spawn(function()
+		while scriptActive do
+			if not boundGame then
+				pcall(bindGameSignals)
+			end
+			task.wait(1)
+		end
+	end)
+end
+
 local loadConns = {}
 
 pcall(function()
 	loadConns[#loadConns + 1] = localPlayer.CharacterAdded:Connect(function()
 		local ok, err = pcall(function()
+			pcall(bindGameSignals)
 			guestCharacterCached = nil
 			stopLookAt()
 			invalidateOwnCache()
@@ -1408,6 +1468,7 @@ local function cleanupAll()
 end
 
 bindGameSignals()
+startGameWatcher()
 
 pollGuest()
 
